@@ -131,12 +131,12 @@ function phoneLayout(w,h,insets,playing){
   const start=i<4?left+side:w-right-side-span;
   rects[key]=[start+(i%2)*(size+gap),base+((i>>1)%2)*(size+gap),size,size]
  }
- const fill=wide;
+ const fill=wide||!playing;
  const stage=fill?[0,0,w,h]:[x,y,sw,sh];
  const mute=[wide?w-right-side-84:w-right-100,wide?top+6:y-48,wide?84:92,44];
  const unit=270/h;
  return {stage,rects,mute,edge:fill?{
-  width:Math.round(w*unit),left:(left+side+span+5)*unit,right:(w-right-side-span-5)*unit,
+  safe:insets.map(v=>v*unit*2),width:Math.round(w*unit),left:(left+side+span+5)*unit,right:(w-right-side-span-5)*unit,
   hudLeft:(left+side+49)*unit,hudRight:(mute[0]-5)*unit,top:top*unit,
   floor:Math.max(207,228-bottom*unit*.56)
  }:null}
@@ -145,10 +145,12 @@ function place(el,box){
  const [x,y,w,h]=box;
  Object.assign(el.style,{position:'fixed',left:x+'px',top:y+'px',width:w+'px',height:h+'px',boxSizing:'border-box'})
 }
+function isResult(){return phase==='victory'||phase==='lose'||phase==='between'}
+function needsPad(){return phase!==undefined&&phase!=='title'&&!isResult()}
 function fit(){
  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(2,window.devicePixelRatio||1);
  if(touchMode){
-  padScene=phase!==undefined&&phase!=='title';
+  padScene=needsPad();
   const wide=innerWidth>innerHeight,rotate=(!padScene||widePlay)&&!wide;
   if(oldLandscape!==null&&(oldLandscape!==wide||turned!==rotate))clearControls();
   oldLandscape=wide;turned=rotate;
@@ -454,7 +456,7 @@ function courtyard(dx,dy){
  }
 }
 let turnAlpha=.22;function render3D(dt){
- if(touchMode&&padScene!==(phase!=='title'))fit();
+ if(touchMode&&padScene!==needsPad())fit();
  resizeArena();
  turnAlpha=1-Math.exp(-15*dt);
  if(phase==='title')return;
@@ -1655,11 +1657,48 @@ function bubble(){if(!msg)return;const a=clamp(Math.min(msg.t*6,(3.6-msg.t)*3),0
   portrait(bx+8,by+7,46,4,false);txt('DAD · RADIO',bx+66,by+14,10,'#ff8a5a','left',0);
   ls.forEach((l,i)=>txt(l,bx+66,by+36+i*20,15,'#fff','left',0));g.globalAlpha=1}
 function panel(a){g.save();g.setTransform(1,0,0,1,0,0);g.fillStyle='rgba(6,12,36,'+a+')';g.fillRect(0,0,cv.width,H);g.restore()}
+// Draw the ribbon across the full arena. Keep type and the action inside safe insets.
+function mobileResult(){
+ const win=phase==='victory',lost=phase==='lose';
+ const [top,right,bottom,left]=edge.safe,w=cv.width,cx=(w+left-right)/2;
+ const h=H-top-bottom,sy=h/H;
+ const gold='#ffd45a',cream='#fff0d6',pink='#ff78a6';
+ g.setTransform(1,0,0,sy,0,top);
+ panel(.49);
+ function line(str,y,px,color){
+  const p=Math.min(px,(w-left-right-32)/(6*str.length));
+  const x=cx-(6*str.length-1)*p/2;
+  letters(g,str,x+2,y-3.5*p+3,p,'#100921');
+  letters(g,str,x,y-3.5*p,p,color)
+ }
+ const trim=lost?pink:gold;
+ g.fillStyle=lost?'#341731ef':'#961d50f5';g.fillRect(0,104,w,156);
+ g.fillStyle=trim;g.fillRect(0,104,w,5);g.fillRect(0,255,w,5);
+ line(win?'VICTORY':lost?'DEFEAT':'ROUND WON',164,10,lost?pink:cream);
+ line(win?'HERO OF THE MICRODISTRICT':lost?'SCHEDULED FOR DEMOLITION':'COURTYARD CLEARED',225,3.8,win?gold:cream);
+ if(win){
+  portrait(cx-40,271,80,4,false);
+  line('"Fine. You may stay out until ten. With a hat."',379,3,cream)
+ }else if(lost){
+  line('The residents are filing a complaint.',338,3.5,cream)
+ }else{
+  line('Next: '+DEFS[stage+1].en,302,4,cream);
+  line(DEFS[stage+1].sub,342,3,'#cfe0f6');
+  line('Armour repaired by the night shift. Full health restored.',382,3,cream)
+ }
+ const label=win?'TAP FOR MENU':lost?'TAP TO RETRY':'TAP TO CONTINUE';
+ const bw=Math.min(426,w-left-right-24);
+ g.fillStyle='#100921';g.fillRect(cx-bw/2+5,425,bw,92);
+ g.fillStyle='#a31e50';g.fillRect(cx-bw/2,418,bw,92);
+ g.fillStyle=pink;g.fillRect(cx-bw/2,418,bw,4);
+ line(label,464,4,cream);
+ g.setTransform(1,0,0,1,0,0)
+}
 function blink(s,y){if(touchMode)s=s.replace('PRESS ENTER / TAP','TAP');txt(s,W/2,y,18,'#ffd45a')}
 let lastCarry=false;
 function render(){
  if(touchMode){
-  if(padScene!==(phase!=='title'))fit();
+  if(padScene!==needsPad())fit();
   if(phase!=='fight'&&pointerKeys.size)for(const id of pointerKeys.keys())endTouch(id);
   const liftButton=document.querySelectorAll('#touch [data-k="grab"]')[0];
   if(liftButton)liftButton.classList.toggle('ready',!!edge&&!!(pl.cargo||grabTarget(pl)));
@@ -1706,6 +1745,7 @@ function render(){
       txt(pl.d.name,160,345,15,'#fff');txt(en.d.name,W-160,345,15,'#fff');
       txt(PIL[0].nm,160,172,12,'#ffd45a','center',3);txt(PIL[en.d.pilot].nm,W-160,172,12,'#ffd45a','center',3);
       txt(en.d.sub,W/2,300,13,'#ffe9c9','center',3);txt(en.d.quote,W/2,390,18,'#fff')}}
+  if(touchMode&&isResult())return mobileResult();
   if(phase==='between'){panel(.6);txt('ROUND WON',W/2,170,56,'#ffd45a');txt('COURTYARD CLEARED',W/2,222,22,'#fff');
     txt('Next: '+DEFS[stage+1].en,W/2,290,20,'#fff');txt(DEFS[stage+1].sub,W/2,320,14,'#cfe0f6','center',3);txt('Armour repaired by the night shift. Full health restored.',W/2,360,13,'#cfe0f6','center',3);blink('PRESS ENTER / TAP',430)}
   if(phase==='lose'){panel(.65);txt('DEFEAT',W/2,180,60,'#ff709f',null,10);txt('SCHEDULED FOR DEMOLITION',W/2,240,22,'#fff');txt('The residents are filing a complaint.',W/2,290,15,'#cfe0f6','center',3);blink('PRESS ENTER / TAP TO RETRY',400)}
