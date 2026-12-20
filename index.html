@@ -6,7 +6,7 @@
 <title>Mecha Panelki</title>
 <style>canvas{image-rendering:pixelated}
 html,body{margin:0;height:100%;background:#05030c;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:"Arial Black",Impact,sans-serif}
-#viewport{position:fixed;inset:0;transform-origin:0 0;background:#05030c}
+#viewport{-webkit-tap-highlight-color:transparent;position:fixed;inset:0;transform-origin:0 0;background:#05030c}
 #screenMode{display:none;z-index:6;border:1px solid #554965;background:#151127;color:#ffe9ce;touch-action:manipulation;padding:0}
 #screenMode svg{width:24px;height:24px;vertical-align:middle;pointer-events:none}
 #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
@@ -102,44 +102,38 @@ function syncScreen(){
  fit()
 }
 if(touchMode){
- screenBtn.onclick=()=>widePlay?endWide():beginWide();
+ screenBtn.onclick=()=>fullElement()?endWide():beginWide();
  for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener?.(event,syncScreen);
  window.visualViewport?.addEventListener('resize',()=>requestAnimationFrame(fit));
  window.screen?.orientation?.addEventListener?.('change',()=>requestAnimationFrame(fit))
 }
 function screenIcon(on){
- const label=on?'Exit landscape view':'Enter fullscreen';
+ const label=on?'Exit fullscreen':'Enter fullscreen';
  if(screenBtn.dataset.mode===label)return;
  screenBtn.dataset.mode=label;screenBtn.setAttribute('aria-label',label);
  const path=on?'M3 8h5V3m8 0v5h5m0 8h-5v5m-8 0v-5H3':'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5';
  screenBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+path+'"/></svg>'
 }
-function phoneLayout(w,h,insets,playing){
- const [top,right,bottom,left]=insets,wide=w>h;
+function phoneLayout(w,h,insets){
+ const [top,right,bottom,left]=insets;
  const width=w-left-right,height=h-top-bottom;
  const side=Math.max(8,Math.min(18,Math.round(width*.017)));
- const size=Math.max(44,Math.min(76,Math.floor(wide?Math.min(width*.074,height*.175):(width-4*side-24)/4)));
+ const size=Math.max(44,Math.min(76,Math.floor(Math.min(width*.074,height*.175))));
  const gap=Math.max(6,Math.round(size*.13)),span=2*size+gap;
- const reserve=wide?span+side+6:0;
- const sw=Math.min(width-(playing?2*reserve:0),(height-(playing&&!wide?span+76:0))*16/9);
- const sh=sw*9/16;
- const x=left+(width-sw)/2;
- const y=top+(!playing||wide?(height-sh)/2:Math.max(48,(height-span-sh)*.53));
- const base=wide?top+height-span-Math.min(60,height*.095):Math.min(top+height-span-16,y+sh+Math.max(18,Math.min(94,(height-sh-span)*.27)));
+ const base=top+height-span-Math.min(60,height*.095);
  const rects={};
  for(const [i,key] of ['special','block','left','right','grab','jump','jab','heavy'].entries()){
   const start=i<4?left+side:w-right-side-span;
   rects[key]=[start+(i%2)*(size+gap),base+((i>>1)%2)*(size+gap),size,size]
  }
- const fill=wide||!playing;
- const stage=fill?[0,0,w,h]:[x,y,sw,sh];
- const mute=[wide?w-right-side-84:w-right-100,wide?top+6:y-48,wide?84:92,44];
+ const stage=[0,0,w,h];
+ const mute=[w-right-side-84,top+6,84,44];
  const unit=270/h;
- return {stage,rects,mute,edge:fill?{
+ return {stage,rects,mute,edge:{
   safe:insets.map(v=>v*unit*2),width:Math.round(w*unit),left:(left+side+span+5)*unit,right:(w-right-side-span-5)*unit,
   hudLeft:(left+side+49)*unit,hudRight:(mute[0]-5)*unit,top:top*unit,
   floor:Math.max(207,228-bottom*unit*.56)
- }:null}
+ }}
 }
 function place(el,box){
  const [x,y,w,h]=box;
@@ -151,20 +145,20 @@ function fit(){
  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(2,window.devicePixelRatio||1);
  if(touchMode){
   padScene=needsPad();
-  const wide=innerWidth>innerHeight,rotate=(!padScene||widePlay)&&!wide;
+  const wide=innerWidth>=innerHeight,rotate=!wide;
   if(oldLandscape!==null&&(oldLandscape!==wide||turned!==rotate))clearControls();
   oldLandscape=wide;turned=rotate;
   const w=rotate?innerHeight:innerWidth,h=rotate?innerWidth:innerHeight;
   Object.assign(viewport.style,{width:w+'px',height:h+'px',transform:rotate?'translateX('+innerWidth+'px) rotate(90deg)':'none'});
   const css=window.getComputedStyle?getComputedStyle(pad):{};
   const safe=(rotate?['Right','Bottom','Left','Top']:['Top','Right','Bottom','Left']).map(k=>parseFloat(css['padding'+k])||0);
-  const layout=phoneLayout(w,h,safe,padScene);
+  const layout=phoneLayout(w,h,safe);
   edge=layout.edge;
   if(!padScene)titleLayout=mobileTitle(w,h,safe);
   const sy=layout.mute[1];
-  screenBtn.style.display=padScene?'block':'none';
+  screenBtn.style.display=padScene&&(document.documentElement?.requestFullscreen||document.documentElement?.webkitRequestFullscreen)?'block':'none';
   place(screenBtn,[safe[3]+Math.max(8,Math.min(18,Math.round((w-safe[3]-safe[1])*.017))),sy,44,44]);
-  screenIcon(widePlay);
+  screenIcon(!!fullElement());
   place(stageEl,layout.stage);
   for(const b of pad.querySelectorAll('.b'))place(b,layout.rects[b.dataset.k]);
   const m=document.getElementById('mute');place(m,layout.mute);
