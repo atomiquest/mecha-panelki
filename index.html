@@ -355,7 +355,6 @@ function txt(s,x,y,size,col,al,stroke){
  if(stroke!==0){const d=Math.max(1,Math.round(p*.45));letters(g,s,x+d,y+d*2,p,'#090618');letters(g,s,x,y+d,p,'#090618')}
  letters(g,s,x,y,p,col)
 }
-function wrap(s,maxw){let lines=[],l='';for(const w of s.split(' ')){let a=l?l+' '+w:w;if((a.length*6-1)*2>maxw){lines.push(l);l=w}else l=a}lines.push(l);return lines}
 
 /* ---------- 3D scene ---------- */
 const scene=new THREE.Scene();
@@ -701,7 +700,7 @@ function attackPose(f){
 }
 
 
-function gain(f,n){const was=f.en;f.en=clamp(f.en+n,0,100);if(was<100&&f.en>=100){snd('steam');if(f.isP)radio('DAD',touchMode?'Heat is ready! Tap HEAT!':'Heating season! [SPACE]')}}
+function gain(f,n){const was=f.en;f.en=clamp(f.en+n,0,100);if(was<100&&f.en>=100){snd('steam');}}
 
 // Pancake failure. The floors above the failure line keep their original height.
 function beginCollapse(f){
@@ -943,7 +942,6 @@ function anchorLoad(f,o){
  v.angle=lerp(v.oldAngle,f.face*(f.st==='cast'?.45*Math.sin(11*t):.07),grip);
  if(f.st==='cast'&&t>=.246){
  v.owner=f;v.target=o;
- banter(f.isP?0:stage,f.isP?(v.bus?8:2):3);
  f.cargo=null;v.held=false;v.missile=true;v.dir=f.face;v.trail=[];v.age=0;v.lastBlast=blastID;
  const target=(o.x-v.x)*f.face,edge=o.d.bw*.40*o.d.s+v.halfW*.6;
  const distance=Math.max(0,target-edge);
@@ -1087,12 +1085,8 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py){const blocked=o.st==='block'&&
   }
   o.hp=Math.max(0,o.hp-dmg);
   if(o.hp<=0&&o.st!=='ko'){setSt(o,'ko');o.kx=dir*520;phase='ko';pt=0;hitstop=.11;beginCollapse(o);snd('boom');quake(16);
-    stopLine();koLine=o.isP?4:stage+4}
-  else if(o.isP&&o.hp<o.d.hp*.33&&!o.warned){o.warned=true;banter(4,1)}
-  else if(!blocked&&phase==='fight'&&T>=nextLine&&!msg&&!cutin&&!reply){
-   // Queue a comeback after the hit.
-   followup=o.isP?0:stage
-  }}
+  }
+}
 function upd(f,o,c,dt){f.t+=dt;f.tt+=dt;if(f.flashT>0)f.flashT-=dt;
   const free=f.st==='idle'||f.st==='walk';let tgt=POSE.idle,rate=12;
   if(free||f.st==='block')f.face=o.x>=f.x?1:-1;
@@ -1104,7 +1098,7 @@ function upd(f,o,c,dt){f.t+=dt;f.tt+=dt;if(f.flashT>0)f.flashT-=dt;
  if(free&&f.pending&&f.t<=f.until){c[f.pending]=true;f.pending=null}
  }
  if(free){
-    if(c.special&&f.en>=100){f.en=0;setSt(f,'slam');f.vy=-1080;f.y=-1;f.vx=clamp((o.x-f.x)*1.05,-560,560);snd('steam');snowBurst(f.x,GY,18,420);stopLine();nextLine=T+1.5;cutin={t:0,p:f.isP?0:f.d.pilot,txt:captions[f.isP?0:stage][f.isP?3:4].toUpperCase(),sub:f.isP?'GROUND SLAM':'EMERGENCY SHUTDOWN',left:f.isP}}
+    if(c.special&&f.en>=100){f.en=0;setSt(f,'slam');f.vy=-1080;f.y=-1;f.vx=clamp((o.x-f.x)*1.05,-560,560);snd('steam');snowBurst(f.x,GY,18,420);cutin={t:0,p:f.isP?0:f.d.pilot,txt:['FULL HEAT','POWER CUT','LIGHTS OUT','EVICTION'][f.isP?0:stage],sub:f.isP?'GROUND SLAM':'EMERGENCY SHUTDOWN',left:f.isP}}
     else if(c.heavy){setSt(f,'heavy')}
     else if(c.jab){setSt(f,'jab');snd('whoosh')}
     else if(c.block)setSt(f,'block');
@@ -1152,7 +1146,7 @@ function upd(f,o,c,dt){f.t+=dt;f.tt+=dt;if(f.flashT>0)f.flashT-=dt;
   const dm=1-f.hp/f.d.hp;if(!f.ruin&&dm>.55&&R()<dt*(dm*9))smoke(f.x+(R()-.5)*f.d.bw*s*.8,f.top+30+R()*60,1,true);
   // crush cars
   if(f.st!=='ko'&&f.y>=0&&f.st==='slamrec')for(const cr of cars)if(!cr.held&&!cr.spent&&!cr.missile&&!cr.flat&&!cr.flying&&!pulses.some(p=>p.t<.15&&Math.abs(p.x-cr.x)<p.range)&&Math.abs(cr.x-f.x)<50*s){cr.flat=1;snd('crush');sparks(cr.x,GY-14,14);debris(cr.x,GY-14,5,0,cr.col);
-    if(f.isP&&!carQuip){carQuip=true;banter(4,cr.bus?2:3)}}
+    }
 }
 function ai(f,o,dt){const c={mx:0},A=f.d.ai,d=Math.abs(o.x-f.x),dir=Math.sign(o.x-f.x)||1,s=f.d.s;
   const tactic=throwTactics(f,o,d,dir,dt);if(tactic)return tactic;
@@ -1387,173 +1381,8 @@ function portrait(x,y,S,ci,flip){
 }
 
 /* ---------- game state ---------- */
-var phase='title',pt=0,stage=1,pl=null,en=null,cutin=null,msg=null,carQuip=false,T=0;
-// Text-only radio exchanges. Duration follows the English caption length.
-const captions=[
- [
-  "I just fixed that balcony!",
-  "That's my kitchen!",
-  "Free parking!",
-  "Full heat!",
-  "Then why is the water cold?",
-  "Dad, I dented the district!",
-  "Dad, I'm wearing a building!",
-  "Hey, I parked it!",
-  "Next stop, your face!",
-  "Is that your good wall?",
-  "Tell him to hold his breath!",
-  "I object!",
-  "I took the stairs.",
-  "Does the lift work now?",
-  "Can I pay in bricks?",
-  "My deposit was a potato!",
-  "Does the boiler still work?",
-  "I meant to do that!",
-  "I'll go in through the roof!",
-  "Ha!",
-  "Hah!",
-  "Take this!",
-  "Go flying!",
-  "Ugh!",
-  "Ow!",
-  "Gah!",
-  "Aaaagh!"
- ],
- [
-  "My boiler is older than you, boy.",
-  "That was my good wall!",
-  "One wrench will fix it!",
-  "Mind the paint!",
-  "Power cut!",
-  "I charge double on Sundays.",
-  "Only if you pay for the gas.",
-  "You call that fixed?",
-  "Hot water costs extra!",
-  "It was until that punch!",
-  "I'm calling a tow truck!",
-  "Hmph!",
-  "Ha!",
-  "Hyaa!",
-  "Right there!",
-  "Ugh!",
-  "Tch!",
-  "Gah!",
-  "Aaaagh!"
- ],
- [
-  "Greetings from Building Three!",
-  "Hey, my goldfish is in there!",
-  "Going down. All nine floors!",
-  "Express delivery!",
-  "Lights out!",
-  "Who needs an elevator now?",
-  "No. Try punching it again!",
-  "Can that balcony fly?",
-  "He's already on the roof!",
-  "You walked up nine floors?",
-  "Wrong stop, bro!",
-  "Ha!",
-  "Hup!",
-  "Hyaa!",
-  "Go!",
-  "Ugh!",
-  "Ow!",
-  "Whoa!",
-  "Aaaagh!"
- ],
- [
-  "Three months behind on utilities!",
-  "That's a common area!",
-  "Objection denied.",
-  "Visitor parking is out back.",
-  "Evicted!",
-  "I've got a stamp for that.",
-  "Only whole bricks.",
-  "Got a permit for that balcony?",
-  "Denied. Next!",
-  "I'm keeping the potato.",
-  "Your parking permit expired.",
-  "Ha!",
-  "Hah!",
-  "Brace yourself!",
-  "There!",
-  "Ngh!",
-  "Ow!",
-  "Ah!",
-  "Nooo!"
- ],
- [
-  "Where's your hat?",
-  "Block, son! That's our kitchen!",
-  "That was the last bus home!",
-  "That's the neighbour's car!",
-  "Get up! The soup is getting cold.",
-  "Tell your mother nothing.",
-  "Wear a scarf, too.",
-  "That's my boy!",
-  "Until ten. Don't forget your hat.",
-  "Stand up straight. You're a building!",
-  "She knows about your debts!",
-  "Buildings need hats too!",
-  "Your mother saw that."
- ]
-];
-let nextLine=0,koLine=null,quipCount=0,exchange=0,reply=null,replyAt=0,dialogTurn=0,followup=null;
-function stopLine(){reply=null;followup=null;msg=null}
-function caption(id,n){
- stopLine();
- const text=captions[id][n],duration=clamp(.85+text.length*.052,1.65,3.2);
- msg={id,text,t:0,duration};
- nextLine=T+duration+2
-}
-function converse(id,n,other,line,retort){
- caption(id,n);
- reply=[[other,line]];
- if(retort!==undefined)reply.push([id,retort]);
- replyAt=Infinity
-}
-function banter(id,n){
- if(phase!=='fight'||cutin||T<nextLine||msg||reply)return;
- if(id===0)converse(0,n,stage,n===0?7:10);
- else if(id===4)converse(4,n,0,n===1?1:n===2?5:7,n===2?12:undefined);
- else converse(id,n,0,n===3?7:[9,10,11][stage-1],n===3?undefined:[9,8,2][stage-1])
-}
-function exchangeLine(){
- // Start each round with a conversation specific to the rival.
- const sets=[
-  [[0,16,1,6],[1,0,0,4,8],[0,9,1,9],[0,0,1,7],[1,5,0,17]],
-  [[0,13,2,6],[2,1,0,10,8],[2,9,0,12,5],[0,0,2,7],[2,2,0,18]],
-  [[0,14,3,6],[0,11,3,8],[0,15,3,9],[0,0,3,7],[3,5,0,11,2]]
- ];
- const choices=sets[stage-1];
- converse(...choices[dialogTurn++%choices.length])
-}
-function updateRadio(dt){
- if(msg){
-  msg.t+=dt;
-  if(msg.t>=msg.duration){msg=null;if(reply)replyAt=T+.18}
- }
- if(phase==='ko'&&koLine!==null&&pt>=2.85){caption(4,koLine);koLine=null}
- if(phase!=='fight'||cutin||msg)return;
- if(reply){
-  if(T>=replyAt){
-   const [line,...rest]=reply;caption(...line);
-   if(rest.length){reply=rest;replyAt=Infinity}
-  }
-  return
- }
- if(T<nextLine)return;
- if(followup!==null){
-  const who=followup;followup=null;
-  if(exchange===0||quipCount++%2===1){exchange++;exchangeLine()}
-  else if(who===0)converse(0,0,stage,7);
-  else converse(stage,1,0,[9,10,11][stage-1],[9,8,2][stage-1]);
-  return
- }
- if(exchange===0||T>nextLine+1.6){exchange++;exchangeLine()}
-}
-function radio(who,text){if(!msg)msg={id:4,text,t:0,duration:3.6}}
-function startFight(i){stopLine();koLine=null;dialogTurn=0;exchange=0;nextLine=0;blasts.length=0;resetStreet();killF(pl);killF(en);stage=i;camX=900;zoom=.41;pl=mkF(DEFS[0],520,1,true);en=mkF(DEFS[i],1280,-1,false);parts=[];rings=[];carQuip=false;resetCars();phase='intro';pt=0;msg=null;cutin=null;cam=clamp(900-W/2,0,WW-W)}
+var phase='title',pt=0,stage=1,pl=null,en=null,cutin=null,T=0;
+function startFight(i){blasts.length=0;resetStreet();killF(pl);killF(en);stage=i;camX=900;zoom=.41;pl=mkF(DEFS[0],520,1,true);en=mkF(DEFS[i],1280,-1,false);parts=[];rings=[];resetCars();phase='intro';pt=0;cutin=null;cam=clamp(900-W/2,0,WW-W)}
 pl=mkF(DEFS[0],560,1,true);en=mkF(DEFS[3],1240,-1,false);resetCars();
 
 function paintButtons(){
@@ -1956,12 +1785,12 @@ const controlGuide=(()=>{
  }
  return sheet
 })();
-function step(dt){const radioDt=dt;T+=dt;pt+=dt;
+function step(dt){T+=dt;pt+=dt;
   for(const k in pressed)if(k!=='ok'&&phase!=='fight')delete pressed[k];
   if(phase==='title'){if(pressed.ok){snd('ui');startFight(1)}}
   else if(phase==='intro'){
 
-   if(pt>2.6||(pressed.ok&&pt>.6)){phase='fight';pt=0;converse(4,[0,9,10][stage-1],0,[6,17,15][stage-1],stage===1?11:undefined)}
+   if(pt>2.6||(pressed.ok&&pt>.6)){phase='fight';pt=0;}
   }
   else if(phase==='between'){if(pressed.ok&&pt>.6){snd('ui');startFight(stage+1)}}
   else if(phase==='lose'){if(pressed.ok&&pt>.6){snd('ui');startFight(stage)}}
@@ -1978,7 +1807,7 @@ function step(dt){const radioDt=dt;T+=dt;pt+=dt;
     if(Math.abs(d)<md&&Math.abs(pl.y-en.y)<200&&pl.st!=='ko'&&en.st!=='ko'){const ov=(md-Math.abs(d))/2*(d>=0?1:-1);pl.x=clamp(pl.x-ov,130,WW-130);en.x=clamp(en.x+ov,130,WW-130)}
     weapons(dt,fxdt);
     if(phase==='ko'){const wn=pl.hp>0?pl:en;if(pt>1.8&&wn.st!=='win'&&wn.y>=0)setSt(wn,'win');
-      if(pt>(pl.hp>0?en:pl).ruin.end+2.55){phase=pl.hp>0?(stage>=3?'victory':'between'):'lose';pt=0;stopLine();koLine=null;}}
+      if(pt>(pl.hp>0?en:pl).ruin.end+2.55){phase=pl.hp>0?(stage>=3?'victory':'between'):'lose';pt=0;}}
     delete pressed.grab;delete pressed.jump;delete pressed.jab;delete pressed.heavy;delete pressed.special;
   }
   delete pressed.ok;
@@ -1992,7 +1821,7 @@ function step(dt){const radioDt=dt;T+=dt;pt+=dt;
   for(const r of rings)r.t+=dt;rings=rings.filter(r=>r.t<.6);
   streetStep(dt);
   for(const f of flakes){f.y+=(40+60*f.z)*dt;f.x+=(-30*f.z+Math.sin(T+f.ph)*14)*dt;if(f.y>H){f.y=-4;f.x=R()*W}if(f.x<-5)f.x+=W+10}
-  shake*=Math.exp(-9*dt);updateRadio(radioDt)
+  shake*=Math.exp(-9*dt);
   const tc=clamp((pl.x+en.x)/2-W/2,0,WW-W);cam=lerp(cam,tc,Math.min(1,dt*5));
 }
 
@@ -2010,12 +1839,6 @@ function hud(){portrait(12,10,58,0,false);portrait(W-70,10,58,en.d.pilot,true);
   bar(82,14,340,pl,true);bar(W-422,14,340,en,false);
   txt(pl.d.name,82,64,touchMode?26:13,'#fff','left');txt(en.d.name,W-82,64,touchMode?26:13,'#fff','right');
   txt('VS',W/2,22,26,'#ffd45a');txt((touchMode?'':'RND ')+stage+'/3',W/2,49,touchMode?26:10,'#cfe0f6','center',3)}
-function bubble(){if(!msg)return;const a=clamp(Math.min(msg.t*9,(msg.duration-msg.t)*4),0,1);g.globalAlpha=a;const bw=644,bx=(W-bw)/2;
-  const ls=wrap(msg.text,bw-86),bh=34+ls.length*20+6,by=touchMode&&!edge&&phase==='fight'?82:H-bh-8;
-  if(by===82&&(incoming()||en.cargo||pl.cargo)) {g.globalAlpha=1;return}
-  g.fillStyle='rgba(8,14,40,.88)';rr(g,bx,by,bw,bh,8);g.fill();g.strokeStyle='#f4e7c4';g.lineWidth=2;g.stroke();
-  portrait(bx+8,by+7,46,msg.id,msg.id>0&&msg.id<4);txt(PIL[msg.id].nm+' · RADIO',bx+66,by+14,10,'#ff8a5a','left',0);
-  ls.forEach((l,i)=>txt(l,bx+66,by+36+i*20,15,'#fff','left',0));g.globalAlpha=1}
 function panel(a){g.save();g.setTransform(1,0,0,1,0,0);g.fillStyle='rgba(6,12,36,'+a+')';g.fillRect(0,0,cv.width,H);g.restore()}
 function mobileImpact(){
  const [top,right,bottom,left]=edge.safe,w=cv.width,span=w-left-right,cx=left+span/2;
@@ -2037,7 +1860,6 @@ function mobileImpact(){
   g.fillStyle=first?'#ff739e':gold;g.fillRect(0,h-6,w,6);
   const safeWidth=2*Math.min(cx-left-12,edge.hudRight*2-cx-8);
   label(first?'K.O.':'DEMOLISHED',cx,top+49,first?10+3*(1-curve(pt/.17)):8,safeWidth,first?cream:gold)
-  if(pt>2.85){g.globalAlpha=1;const scale=Math.min(1,(span-24)/900);g.setTransform(scale,0,0,scale,cx-480*scale,H-bottom-H*scale);bubble()}
  }else{
   const side=cutin.left?1:-1,k=curve(cutin.t/.14);
   const cy=(H+top-bottom)/2,height=Math.min(244,(H-top-bottom)*.49);
@@ -2169,11 +1991,7 @@ function render(){
   }
   g.fillStyle='#110d24e8';g.fillRect(0,0,W,77);hud();
   g.setTransform(1,0,0,1,0,0);impactHUD();pickupCue();
-  if(edge){
-   const bs=Math.min(.9,(edge.right-edge.left)/330);
-   g.setTransform(bs,0,0,bs,edge.left+edge.right-480*bs,540*(1-bs))
-  }
-  if(phase!=='ko'||pt>2.85)bubble();uiFrame();
+  uiFrame();
     if(phase==='fight'&&pt<1.1){const k=pt/1.1;g.globalAlpha=1-k*k;txt('FIGHT!',W/2,H/2-40,60+k*12,'#ffd45a');g.globalAlpha=1}
     if(phase==='ko'){
  const lost=pl.hp>0?en:pl,at=pt-lost.ruin.end;
