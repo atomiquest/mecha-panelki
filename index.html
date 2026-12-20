@@ -6,6 +6,9 @@
 <title>Mecha Panelki</title>
 <style>canvas{image-rendering:pixelated}
 html,body{margin:0;height:100%;background:#05030c;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:"Arial Black",Impact,sans-serif}
+#viewport{position:fixed;inset:0;transform-origin:0 0;background:#05030c}
+#screenMode{display:none;z-index:6;border:1px solid #554965;background:#151127;color:#ffe9ce;touch-action:manipulation;padding:0}
+#screenMode svg{width:24px;height:24px;vertical-align:middle;pointer-events:none}
 #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
 #stage{position:relative}
 #stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
@@ -22,7 +25,7 @@ html,body{margin:0;height:100%;background:#05030c;overflow:hidden;touch-action:n
 </style>
 </head>
 <body>
-<div id="wrap"><div id="stage"><canvas id="gl"></canvas><canvas id="c" width="960" height="540"></canvas></div></div>
+<div id="viewport"><button id="screenMode" aria-label="Toggle fullscreen"></button><div id="wrap"><div id="stage"><canvas id="gl"></canvas><canvas id="c" width="960" height="540"></canvas></div></div>
 <button id="mute">SOUND ON</button>
 <div id="err">This game needs WebGL, which this browser or device did not provide.</div>
 <div id="touch">
@@ -34,6 +37,7 @@ html,body{margin:0;height:100%;background:#05030c;overflow:hidden;touch-action:n
   <div class="b" data-k="block">BLOCK</div>
   <div class="b" data-k="jump">JUMP</div>
   <div class="b" data-k="special">HEAT</div>
+</div>
 </div>
 <script>/* three.js r128, MIT License, https://threejs.org */
 /**
@@ -55,7 +59,60 @@ const W=960,H=540,GY=452,WW=1800;
 const touchMode=!!(window.location?.search.includes('touch=1')||
  ((navigator.maxTouchPoints||'ontouchstart' in window)&&!window.matchMedia?.('(pointer:fine)').matches));
 const pad=document.getElementById('touch'),pointerKeys=new Map();
-let padScene=false,oldLandscape=null;
+let padScene=false,oldLandscape=null,widePlay=false,turned=false,screenRun=0,locked=false,ownedFull=false;
+const viewport=document.getElementById('viewport'),screenBtn=document.getElementById('screenMode');
+const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function releaseLandscape(){
+ if(locked){try{window.screen.orientation.unlock()}catch{}locked=false}
+}
+function endWide(){
+ ++screenRun;widePlay=false;releaseLandscape();
+ if(ownedFull&&fullElement()){
+  const exit=document.exitFullscreen||document.webkitExitFullscreen;
+  try{exit?.call(document)?.catch?.(()=>{})}catch{}
+ }
+ ownedFull=false;fit()
+}
+async function beginWide(){
+ if(!touchMode)return;
+ const token=++screenRun;widePlay=true;
+ const root=document.documentElement;
+ const request=root?.requestFullscreen||root?.webkitRequestFullscreen;
+ if(!fullElement()&&request){
+  try{
+   ownedFull=true;
+   const pending=request===root.requestFullscreen?request.call(root,{navigationUI:'hide'}):request.call(root);
+   await pending
+  }catch{if(token===screenRun)ownedFull=false}
+ }
+ if(token!==screenRun)return;
+ fit();
+ const orient=window.screen?.orientation;
+ if(orient?.lock){
+  try{
+   locked=true;await orient.lock('landscape');
+   if(token!==screenRun&&!widePlay){orient.unlock();return}
+  }catch{if(token===screenRun)locked=false}
+ }
+ if(token===screenRun)fit()
+}
+function syncScreen(){
+ if(ownedFull&&!fullElement()){ownedFull=false;widePlay=false;++screenRun;releaseLandscape()}
+ fit()
+}
+if(touchMode){
+ screenBtn.onclick=()=>widePlay?endWide():beginWide();
+ for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener?.(event,syncScreen);
+ window.visualViewport?.addEventListener('resize',()=>requestAnimationFrame(fit));
+ window.screen?.orientation?.addEventListener?.('change',()=>requestAnimationFrame(fit))
+}
+function screenIcon(on){
+ const label=on?'Exit landscape view':'Enter fullscreen';
+ if(screenBtn.dataset.mode===label)return;
+ screenBtn.dataset.mode=label;screenBtn.setAttribute('aria-label',label);
+ const path=on?'M3 8h5V3m8 0v5h5m0 8h-5v5m-8 0v-5H3':'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5';
+ screenBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+path+'"/></svg>'
+}
 function phoneLayout(w,h,insets,playing){
  const [top,right,bottom,left]=insets,wide=w>h;
  const width=w-left-right,height=h-top-bottom;
@@ -82,12 +139,19 @@ function place(el,box){
 function fit(){
  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(2,window.devicePixelRatio||1);
  if(touchMode){
-  const wide=innerWidth>innerHeight;
-  if(oldLandscape!==null&&oldLandscape!==wide)clearControls();
-  oldLandscape=wide;padScene=phase!==undefined&&phase!=='title';
+  padScene=phase!==undefined&&phase!=='title';
+  const wide=innerWidth>innerHeight,rotate=padScene&&widePlay&&!wide;
+  if(oldLandscape!==null&&(oldLandscape!==wide||turned!==rotate))clearControls();
+  oldLandscape=wide;turned=rotate;
+  const w=rotate?innerHeight:innerWidth,h=rotate?innerWidth:innerHeight;
+  Object.assign(viewport.style,{width:w+'px',height:h+'px',transform:rotate?'translateX('+innerWidth+'px) rotate(90deg)':'none'});
   const css=window.getComputedStyle?getComputedStyle(pad):{};
-  const safe=['Top','Right','Bottom','Left'].map(k=>parseFloat(css['padding'+k])||0);
-  const layout=phoneLayout(innerWidth,innerHeight,safe,padScene);
+  const safe=(rotate?['Right','Bottom','Left','Top']:['Top','Right','Bottom','Left']).map(k=>parseFloat(css['padding'+k])||0);
+  const layout=phoneLayout(w,h,safe,padScene);
+  const sy=layout.mute[1];
+  screenBtn.style.display=padScene?'block':'none';
+  place(screenBtn,[safe[3]+Math.max(8,Math.min(18,Math.round((w-safe[3]-safe[1])*.017))),sy,44,44]);
+  screenIcon(widePlay);
   place(stageEl,layout.stage);
   for(const b of pad.querySelectorAll('.b'))place(b,layout.rects[b.dataset.k]);
   const m=document.getElementById('mute');place(m,layout.mute);
@@ -186,7 +250,7 @@ function releaseControl(k,source){
  if(held){held.delete(source);keys[k]=held.size>0}
 }
 function clearControls(){
- pointerKeys.clear();heldInputs.clear();
+ menuPress=null;pointerKeys.clear();heldInputs.clear();
  for(const k in keys)delete keys[k];
  for(const k in pressed)delete pressed[k];
  if(pl){pl.pending=null;pl.bufferThrow=false}
@@ -200,9 +264,24 @@ addEventListener('keydown',e=>{const k=KM[e.code];if(!k)return;e.preventDefault(
  else if(['jump','left','block','right'].includes(k)){choice=1-choice;snd('ui')}return}if(e.repeat)return;pressControl(k,e.code);if(k==='special')pressed.ok=true});
 addEventListener('keydown',e=>{if(e.code==='KeyM')document.getElementById('mute').click()});
 addEventListener('keyup',e=>{const k=KM[e.code];if(k)releaseControl(k,e.code)});
+let menuPress=null;
+cv.addEventListener('pointerup',e=>{
+ if(menuPress?.id!==e.pointerId)return;
+ const i=menuPress.choice;menuPress=null;
+ if(phase==='title'&&hoverIndex(e)===i)pick(i)
+});
+cv.addEventListener('pointercancel',e=>{if(menuPress?.id===e.pointerId)menuPress=null});
 cv.addEventListener('pointerdown',e=>{
  if(e.pointerType==='touch'||e.pointerType==='pen')e.preventDefault();
- initAudio();if(phase==='title'){if(e.button!==0)return;const i=hoverIndex(e);if(i>=0)pick(i);return}
+ if(phase==='title'){
+  if(e.button!==0)return;
+  const i=hoverIndex(e);if(i<0)return;
+  if(touchMode&&e.pointerType!=='mouse'){
+   menuPress={id:e.pointerId,choice:i};cv.setPointerCapture?.(e.pointerId)
+  }else pick(i);
+  return
+ }
+ initAudio();
  if(phase!=='fight')pressed.ok=true;
  if(e.pointerType==='pen'&&phase==='fight')pressed[e.button===2?'heavy':'jab']=true
 });
@@ -1372,7 +1451,7 @@ paintDistrict();
 
 let choice=0;
 const menuKeys=['START GAME','SOUND'];
-function pick(i){initAudio();if(i===0){snd('ui');startFight(1)}else document.getElementById('mute').click()}
+function pick(i){if(i===0&&touchMode)beginWide();initAudio();if(i===0){snd('ui');startFight(1)}else document.getElementById('mute').click()}
 function hoverIndex(e){const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*480/b.width,y=(e.clientY-b.top)*270/b.height;if(touchMode)return y>=193?(x<267?0:1):-1;return x>=24&&x<161&&y>=130&&y<182?Math.floor((y-130)/26):-1}
 cv.addEventListener('pointermove',e=>{if(phase==='title'&&hoverIndex(e)>=0)choice=hoverIndex(e)});
 function menu(){
@@ -1429,7 +1508,7 @@ function step(dt){T+=dt;pt+=dt;
   else if(phase==='intro'){if(pt>2.6||(pressed.ok&&pt>.6)){phase='fight';pt=0;radio('DAD',['Hands up, chin down. And where is your hat?','Don\'t slouch! You are a nine-storey building!','Careful with this one. She knows your debts.'][stage-1])}}
   else if(phase==='between'){if(pressed.ok&&pt>.6){snd('ui');startFight(stage+1)}}
   else if(phase==='lose'){if(pressed.ok&&pt>.6){snd('ui');startFight(stage)}}
-  else if(phase==='victory'){if(pressed.ok&&pt>1){snd('ui');startFight(3);phase='title';pt=0}}
+  else if(phase==='victory'){if(pressed.ok&&pt>1){snd('ui');startFight(3);phase='title';pt=0;if(touchMode)endWide()}}
   if(cutin){cutin.t+=dt;if(cutin.t>.85)cutin=null;else dt=0}
   const fxdt=dt;if(hitstop>0){hitstop-=dt;dt*=.075}
   if(phase==='ko'&&pt<.43)dt*=.72;
