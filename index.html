@@ -146,7 +146,7 @@ function place(el,box){
  Object.assign(el.style,{position:'fixed',left:x+'px',top:y+'px',width:w+'px',height:h+'px',boxSizing:'border-box'})
 }
 function isResult(){return phase==='victory'||phase==='lose'||phase==='between'}
-function needsPad(){return phase!==undefined&&phase!=='title'&&!isResult()}
+function needsPad(){return phase!==undefined&&phase!=='title'&&phase!=='intro'&&!isResult()}
 function fit(){
  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(2,window.devicePixelRatio||1);
  if(touchMode){
@@ -1657,6 +1657,40 @@ function bubble(){if(!msg)return;const a=clamp(Math.min(msg.t*6,(3.6-msg.t)*3),0
   portrait(bx+8,by+7,46,4,false);txt('DAD · RADIO',bx+66,by+14,10,'#ff8a5a','left',0);
   ls.forEach((l,i)=>txt(l,bx+66,by+36+i*20,15,'#fff','left',0));g.globalAlpha=1}
 function panel(a){g.save();g.setTransform(1,0,0,1,0,0);g.fillStyle='rgba(6,12,36,'+a+')';g.fillRect(0,0,cv.width,H);g.restore()}
+function mobileIntro(){
+ const [top,right,bottom,left]=edge.safe,w=cv.width,span=w-left-right,cx=left+span/2;
+ const sy=(H-top-bottom)/H,gold='#ffd45a',cream='#fff0d6';
+ const gap=Math.min(span*.285,385),size=Math.min(182,span*.26);
+ const k=curve(pt/.24);
+ g.save();
+ g.setTransform(1,0,0,sy,0,top);
+ panel(.48);
+ function label(str,x,y,px,color,max=span-36){
+  const p=Math.min(px,max/(6*str.length)),start=x-(6*str.length-1)*p/2;
+  letters(g,str,start+2,y-3.5*p+4,p,'#100921');
+  letters(g,str,start,y-3.5*p,p,color)
+ }
+ // Both ends of the ribbon follow the canvas while the portraits stay inside the safe area.
+ g.fillStyle='#941944f5';g.fillRect(0,104,w,294);
+ for(let y=110;y<392;y+=6){
+  const x=Math.round(cx+(246-y)*.36),half=Math.round(gap*.44);
+  g.fillStyle='#5b133b';g.fillRect(x-half,y,half*2,6);
+  g.fillStyle='#d33863';g.fillRect(x-half-15,y,6,6);g.fillRect(x+half+9,y,6,6)
+ }
+ g.fillStyle=gold;g.fillRect(0,104,w,6);g.fillRect(0,392,w,6);
+ label('ROUND '+stage,cx,61,6,gold,span*.45);
+ for(const side of [-1,1]){
+  const d=side<0?pl.d:en.d,id=side<0?0:d.pilot;
+  const x=cx+side*(gap-(1-k)*Math.min(54,span*.05)),limit=Math.min(360,span*.37);
+  portrait(x-size/2,249-size/2,size,id,side>0);
+  label(PIL[id].nm,x,133,3.3,gold,limit);
+  label(d.name,x,367,3.6,cream,limit)
+ }
+ label('VS',cx,249,(10+3*k),cream,gap*.72);
+ label(en.d.sub,cx,437,3.2,gold);
+ label(en.d.quote,cx,489,3.8,cream);
+ g.restore()
+}
 // Draw the ribbon across the full arena. Keep type and the action inside safe insets.
 function mobileResult(){
  const win=phase==='victory',lost=phase==='lose';
@@ -1739,6 +1773,7 @@ function render(){
     const px=cutin.left?40+(1-k)*-200:W-170+(1-k)*200;portrait(px,H/2-85,130,cutin.p,!cutin.left);
     txt(cutin.txt,cutin.left?W/2+80:W/2-80,H/2-34,40,'#fff');txt(cutin.sub,cutin.left?W/2+80:W/2-80,H/2+12,20,'#ffd45a');g.restore()}
   if(phase==='title')menu();
+  if(touchMode&&phase==='intro')return mobileIntro();
   if(phase==='intro'){panel(.4);const k=clamp(pt*5,0,1);g.fillStyle='#9e2155';g.fillRect(0,150,W*k,210);g.fillStyle='#ffd45a';g.fillRect(0,150,W*k,5);g.fillRect(0,355,W*k,5);
     if(k>=1){portrait(90,185,140,0,false);portrait(W-230,185,140,en.d.pilot,true);
       txt('ROUND '+stage,W/2,180,20,'#ffd45a');txt('VS',W/2,255,60,'#fff');
