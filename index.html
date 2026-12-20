@@ -59,7 +59,7 @@ const W=960,H=540,GY=452,WW=1800;
 const touchMode=!!(window.location?.search.includes('touch=1')||
  ((navigator.maxTouchPoints||'ontouchstart' in window)&&!window.matchMedia?.('(pointer:fine)').matches));
 const pad=document.getElementById('touch'),pointerKeys=new Map();
-let edge=null,viewW=480;
+let edge=null,viewW=480,titleLayout=null;
 let padScene=false,oldLandscape=null,widePlay=false,turned=false,screenRun=0,locked=false,ownedFull=false;
 const viewport=document.getElementById('viewport'),screenBtn=document.getElementById('screenMode');
 const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
@@ -131,7 +131,7 @@ function phoneLayout(w,h,insets,playing){
   const start=i<4?left+side:w-right-side-span;
   rects[key]=[start+(i%2)*(size+gap),base+((i>>1)%2)*(size+gap),size,size]
  }
- const fill=wide&&playing;
+ const fill=wide;
  const stage=fill?[0,0,w,h]:[x,y,sw,sh];
  const mute=[wide?w-right-side-84:w-right-100,wide?top+6:y-48,wide?84:92,44];
  const unit=270/h;
@@ -149,7 +149,7 @@ function fit(){
  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(2,window.devicePixelRatio||1);
  if(touchMode){
   padScene=phase!==undefined&&phase!=='title';
-  const wide=innerWidth>innerHeight,rotate=padScene&&widePlay&&!wide;
+  const wide=innerWidth>innerHeight,rotate=(!padScene||widePlay)&&!wide;
   if(oldLandscape!==null&&(oldLandscape!==wide||turned!==rotate))clearControls();
   oldLandscape=wide;turned=rotate;
   const w=rotate?innerHeight:innerWidth,h=rotate?innerWidth:innerHeight;
@@ -158,6 +158,7 @@ function fit(){
   const safe=(rotate?['Right','Bottom','Left','Top']:['Top','Right','Bottom','Left']).map(k=>parseFloat(css['padding'+k])||0);
   const layout=phoneLayout(w,h,safe,padScene);
   edge=layout.edge;
+  if(!padScene)titleLayout=mobileTitle(w,h,safe);
   const sy=layout.mute[1];
   screenBtn.style.display=padScene?'block':'none';
   place(screenBtn,[safe[3]+Math.max(8,Math.min(18,Math.round((w-safe[3]-safe[1])*.017))),sy,44,44]);
@@ -1499,9 +1500,63 @@ paintDistrict();
 let choice=0;
 const menuKeys=['START GAME','SOUND'];
 function pick(i){if(i===0&&touchMode)beginWide();initAudio();if(i===0){snd('ui');startFight(1)}else document.getElementById('mute').click()}
-function hoverIndex(e){const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*480/b.width,y=(e.clientY-b.top)*270/b.height;if(touchMode)return y>=193?(x<267?0:1):-1;return x>=24&&x<161&&y>=130&&y<182?Math.floor((y-130)/26):-1}
+function mobileTitle(w,h,safe){
+ const k=540/h,width=Math.round(270*w/h)*2;
+ const [top,right,bottom,left]=safe.map(n=>Math.ceil(n*k));
+ const height=540-top-bottom,span=width-left-right;
+ const x=left+Math.round(Math.min(76,span*.061));
+ const bw=Math.round(Math.min(420,span*.405));
+ const bh=Math.max(Math.ceil(45*k),Math.round(Math.min(86,height*.169)));
+ const p=Math.max(3,Math.min(9,Math.floor((bw-14)/41)));
+ const gap=16,content=p*16+46+bh*2+gap;
+ const y=top+Math.max(4,Math.round((height-content)/2));
+ const first=y+p*16+46;
+ return {width,x,y,p,bw,bh,rows:[first,first+bh+gap]}
+}
+function hoverIndex(e){
+ const b=cv.getBoundingClientRect();
+ const u=(e.clientX-b.left)/b.width,v=(e.clientY-b.top)/b.height;
+ if(touchMode){
+  const m=titleLayout,X=(turned?v:u)*m.width,Y=(turned?1-u:v)*540;
+  return X<m.x||X>=m.x+m.bw?-1:m.rows.findIndex(y=>Y>=y&&Y<y+m.bh)
+ }
+ const x=u*480,y=v*270;
+ return x>=24&&x<161&&y>=130&&y<182?Math.floor((y-130)/26):-1
+}
+function drawMobileMenu(){
+ const {width,x,y,p,bw,bh,rows}=titleLayout;
+ g.setTransform(1,0,0,1,0,0);g.imageSmoothingEnabled=false;
+ // Keep the tower and street lamp proportional, extending the dark sky to the left.
+ const scale=Math.min(2.36,Math.max(2,width/480)),sw=Math.ceil(480*scale),sh=Math.ceil(270*scale);
+ const dx=width>=sw?width-sw:Math.round((width-sw)*.58);
+ if(dx>0)g.drawImage(art,0,0,100,270,0,0,dx,sh);
+ g.drawImage(art,dx,0,sw,sh);
+ const veil=g.createLinearGradient(x,0,x+bw*1.35,0);
+ veil.addColorStop(0,'#09051bc7');veil.addColorStop(.68,'#0e082383');veil.addColorStop(1,'#0e082300');
+ g.fillStyle=veil;g.fillRect(0,0,width,H);
+ const rand=rng(347);
+ for(let i=0;i<Math.round(width*.53);i++){
+  const d=rand(),py=(rand()*560+T*(18+44*d))%560,px=(rand()*(width+26)+width+26-T*(6+8*d)%(width+26)+Math.sin(T+i)*4)%(width+26)-12;
+  g.fillStyle=px<x+bw?'#c2beff55':d>.82?'#fff5eece':'#d5deff88';
+  const size=d>.94?4:2;g.fillRect(Math.floor(px),Math.floor(py),size,size)
+ }
+ for(const [word,yy,color] of [['MECHA',y,'#ffe9ce'],['PANELKI',y+9*p,'#ff559b']]){
+  for(const [ox,oy,c] of [[4,8,'#060317'],[0,5,'#69205b'],[0,0,color]])letters(g,word,x+ox,yy+oy,p,c,p>=7?2:1)
+ }
+ rows.forEach((top,i)=>{
+  const label=i?(muted?'SOUND OFF':'SOUND ON'):'START GAME',ink=i?'#dcd5f5':'#fff0ce';
+  g.fillStyle='#080618';g.fillRect(x+4,top+5,bw,bh);
+  g.fillStyle=i?'#251f40':'#a61c50';g.fillRect(x,top,bw,bh);
+  g.fillStyle=i?'#696186':'#ff699d';g.fillRect(x,top,bw,3);
+  const unit=Math.max(2,Math.min(i?3:4,Math.floor((bw-30)/68)));
+  const cy=top+Math.round((bh-unit*7)/2),inset=Math.round(bw*.075);
+  letters(g,i?(muted?'-':'+'):'>',x+inset,cy,unit,i?'#bcacd8':'#ffb1cf');
+  letters(g,label,x+inset+unit*9,cy,unit,ink)
+ })
+}
 cv.addEventListener('pointermove',e=>{if(phase==='title'&&hoverIndex(e)>=0)choice=hoverIndex(e)});
 function menu(){
+ if(touchMode)return drawMobileMenu();
  g.imageSmoothingEnabled=false;g.drawImage(art,0,-24,W,H);
  const rand=rng(347);
  for(let i=0;i<565;i++){
@@ -1514,13 +1569,6 @@ function menu(){
  letters(g,word,54+dx,y+dy,8,c,2)
  }
  logo('MECHA',80,'#ffe9ce');logo('PANELKI',152,'#ff559b');
- if(touchMode){
-  g.fillStyle='#0f0b22ed';g.fillRect(0,386,960,154);
-  g.fillStyle='#9f2154';g.fillRect(24,404,492,112);
-  g.fillStyle='#332947';g.fillRect(552,404,384,112);
-  txt('START GAME',270,460,48,'#fff0c8');txt(muted?'SOUND OFF':'SOUND ON',744,460,38,'#ffe9ce');
-  return
- }
  for(let i=0;i<2;i++){
  const y=273+i*52,active=i===choice;
  g.fillStyle=active?'#72183cba':'#0d092666';g.fillRect(48,y-11,274,43);
