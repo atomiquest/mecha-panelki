@@ -1307,21 +1307,28 @@ function menu(){
  if(active)letters(g,'>',61+Math.round(3*Math.sin(T*6)),y,3,'#ff80ad');
  letters(g,menuKeys[i]+(i===1?(muted?' OFF':' ON'):''),94,y,3,active?'#fff0c8':'#ded5ec')
  }
- g.fillStyle='#0d0a21f7';g.fillRect(0,396,960,144);
- g.fillStyle='#453752';for(const y of [396,444,492])g.fillRect(0,y,960,2);
- function binding(x,y,key,action,offset){
- letters(g,key,x,y,2,'#ff85b0');letters(g,action,x+offset,y,2,'#fff0d9')
- }
- binding(44,414,'E','LIFT CAR / BUS',40);
- binding(480,414,'E / CLICK','THROW',226);
- binding(44,462,'A / D','MOVE',85);binding(263,462,'W','JUMP',40);
- binding(480,462,'L','BLOCK',40);binding(706,462,'SPACE','HEAT SLAM',85);
- for(const [x,right] of [[44,false],[480,true]]){
- g.fillStyle='#d5c9e6';g.fillRect(x,504,18,24);g.fillStyle='#24203c';g.fillRect(x+2,506,14,20);
- g.fillStyle='#ff659d';g.fillRect(x+(right?10:2),506,6,9);
- binding(x+32,509,right?'RIGHT CLICK / K':'LEFT CLICK / J',right?'HOOK':'JAB',194)
- }
+ g.fillStyle='#0d0a21f7';g.fillRect(0,454,960,86);
+ g.fillStyle='#453752';g.fillRect(0,454,960,2);g.fillRect(30,497,900,1);
+ g.save();g.imageSmoothingEnabled=true;
+ g.drawImage(controlGuide,0,456,960,84);g.restore()
 }
+const controlGuide=(()=>{
+ const sheet=document.createElement('canvas');sheet.width=1200;sheet.height=105;
+ const ctx=sheet.getContext('2d');
+ function binding(x,y,key,action){
+  letters(ctx,key,x,y,2,'#ff85b0');
+  letters(ctx,action,x+key.length*12+16,y,2,'#fff0d9')
+ }
+ binding(44,18,'A / D','MOVE');binding(316,18,'W','JUMP');
+ binding(650,18,'L','BLOCK');binding(922,18,'SPACE','HEAT SLAM');
+ binding(650,70,'E','LIFT CAR / BUS');binding(922,70,'E / CLICK','THROW');
+ for(const [x,right] of [[44,false],[316,true]]){
+  ctx.fillStyle='#d5c9e6';ctx.fillRect(x,65,18,24);ctx.fillStyle='#24203c';ctx.fillRect(x+2,67,14,20);
+  ctx.fillStyle='#ff659d';ctx.fillRect(x+(right?10:2),67,6,9);
+  binding(x+30,70,right?'RIGHT CLICK / K':'LEFT CLICK / J',right?'HOOK':'JAB')
+ }
+ return sheet
+})();
 function step(dt){T+=dt;pt+=dt;
   for(const k in pressed)if(k!=='ok'&&phase!=='fight')delete pressed[k];
   if(phase==='title'){if(pressed.ok){snd('ui');startFight(1)}}
