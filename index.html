@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mecha Panelki">
 <title>Mecha Panelki</title>
 <style>canvas{image-rendering:pixelated}
 html,body{margin:0;height:100%;background:#05030c;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:"Arial Black",Impact,sans-serif}
@@ -63,6 +67,12 @@ let edge=null,viewW=480,titleLayout=null;
 let padScene=false,oldLandscape=null,widePlay=false,turned=false,screenRun=0,locked=false,ownedFull=false;
 const viewport=document.getElementById('viewport'),screenBtn=document.getElementById('screenMode');
 const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fullscreenRequest(){
+ const root=document.documentElement;
+ if(navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches)return;
+ if(document.fullscreenEnabled!==false&&root?.requestFullscreen)return root.requestFullscreen;
+ if(document.webkitFullscreenEnabled!==false&&root?.webkitRequestFullscreen)return root.webkitRequestFullscreen
+}
 function releaseLandscape(){
  if(locked){try{window.screen.orientation.unlock()}catch{}locked=false}
 }
@@ -78,7 +88,7 @@ async function beginWide(){
  if(!touchMode)return;
  const token=++screenRun;widePlay=true;
  const root=document.documentElement;
- const request=root?.requestFullscreen||root?.webkitRequestFullscreen;
+ const request=fullscreenRequest();
  if(!fullElement()&&request){
   try{
    ownedFull=true;
@@ -104,7 +114,10 @@ function syncScreen(){
 if(touchMode){
  screenBtn.onclick=()=>fullElement()?endWide():beginWide();
  for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener?.(event,syncScreen);
- window.visualViewport?.addEventListener('resize',()=>requestAnimationFrame(fit));
+ const refreshLayout=()=>requestAnimationFrame(fit);
+ window.visualViewport?.addEventListener('resize',refreshLayout);
+ window.addEventListener('pageshow',refreshLayout);
+ window.addEventListener('orientationchange',refreshLayout);
  window.screen?.orientation?.addEventListener?.('change',()=>requestAnimationFrame(fit))
 }
 function screenIcon(on){
@@ -145,18 +158,22 @@ function fit(){
  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(2,window.devicePixelRatio||1);
  if(touchMode){
   padScene=needsPad();
-  const wide=innerWidth>=innerHeight,rotate=!wide;
+  // Browser toolbars can resize the visible area before the layout viewport catches up.
+  const vv=window.visualViewport;
+  const vw=vv?.width>0&&vv.scale===1?Math.min(innerWidth,vv.width):innerWidth;
+  const vh=vv?.height>0&&vv.scale===1?Math.min(innerHeight,vv.height):innerHeight;
+  const wide=vw>=vh,rotate=!wide;
   if(oldLandscape!==null&&(oldLandscape!==wide||turned!==rotate))clearControls();
   oldLandscape=wide;turned=rotate;
-  const w=rotate?innerHeight:innerWidth,h=rotate?innerWidth:innerHeight;
-  Object.assign(viewport.style,{width:w+'px',height:h+'px',transform:rotate?'translateX('+innerWidth+'px) rotate(90deg)':'none'});
+  const w=rotate?vh:vw,h=rotate?vw:vh;
+  Object.assign(viewport.style,{width:w+'px',height:h+'px',transform:rotate?'translateX('+vw+'px) rotate(90deg)':'none'});
   const css=window.getComputedStyle?getComputedStyle(pad):{};
   const safe=(rotate?['Right','Bottom','Left','Top']:['Top','Right','Bottom','Left']).map(k=>parseFloat(css['padding'+k])||0);
   const layout=phoneLayout(w,h,safe);
   edge=layout.edge;
   if(!padScene)titleLayout=mobileTitle(w,h,safe);
   const sy=layout.mute[1];
-  screenBtn.style.display=padScene&&(document.documentElement?.requestFullscreen||document.documentElement?.webkitRequestFullscreen)?'block':'none';
+  screenBtn.style.display=padScene&&(fullElement()||fullscreenRequest())?'block':'none';
   place(screenBtn,[safe[3]+Math.max(8,Math.min(18,Math.round((w-safe[3]-safe[1])*.017))),sy,44,44]);
   screenIcon(!!fullElement());
   place(stageEl,layout.stage);
