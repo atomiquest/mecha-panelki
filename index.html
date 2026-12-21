@@ -369,8 +369,13 @@ function clearControls(){
  if(pl){pl.pending=null;pl.bufferThrow=false}lastStep={}
  document.querySelectorAll('#touch .b.on').forEach(b=>b.classList.remove('on'))
 }
-addEventListener('blur',clearControls);
-addEventListener('pagehide',clearControls);
+function suspendFight(){
+ clearControls();
+ if(phase==='fight'&&!paused&&!hub&&!showing())togglePause()
+}
+addEventListener('blur',suspendFight);
+addEventListener('pagehide',suspendFight);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFight()});
 const KM={KeyE:'grab',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',KeyJ:'jab',KeyZ:'jab',KeyK:'heavy',KeyX:'heavy',KeyL:'block',KeyS:'block',ArrowDown:'block',KeyC:'block',Space:'special',Enter:'ok'};
 addEventListener('keydown',e=>{
  if(showing()){e.preventDefault();if(!e.repeat&&['Enter','KeyJ','Space','Escape'].includes(e.code))dismissPrize();return}
@@ -970,7 +975,14 @@ function reward(){if(lesson)return;
 function xpLine(){
  return '+'+lastXP+' XP   /   '+(!stored?'SESSION ONLY':xp+' XP TOTAL')
 }
-const canUpgrade=i=>rarity[i]<=tierLimit()&&(i!==8||hasStop(2))&&(i<7?(i!==4||build[i]<4):!build[i]);
+function usablePerk(i){
+ if(!daily)return true;
+ if(daily.rule===0)return ![5,trait.scrap,trait.magnet].includes(i);
+ if(daily.rule===2)return i!==trait.counter&&i!==trait.time;
+ return daily.rule!==3||i!==trait.jump
+}
+const availablePair=([a,b])=>usablePerk(a)&&usablePerk(b)&&(!build[a]||!build[b]);
+const canUpgrade=i=>usablePerk(i)&&rarity[i]<=tierLimit()&&(i!==8||hasStop(2))&&(i<7?(i!==4||build[i]<4):!build[i]);
 function deal(){const R=rollFor(300+stage);
  const pool=perks.map((v,i)=>i).filter(canUpgrade);
  offers=[];focusCard=0;
@@ -1978,11 +1990,13 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py){const blocked=o.st==='block'&&
   }
   {
    const build=a.mods;
-   const boost=['counter','wave','dive'].includes(kind)?0:kind==='vehicle'?build[5]*.50:['jab','heavy'].includes(a.st)?build[0]*.15:build[6]*.30;
+   const basic=(kind==='heavy'||kind==='jab')&&a.st===kind;
+   const power=kind==='slam'||(kind==='heavy'&&(a.st==='rush'||a.st==='upper'));
+   const boost=kind==='vehicle'?build[5]*.50:basic?build[0]*.15:power?build[6]*.30:0;
    dmg*=1+boost
   }dmg*=Math.pow(.9,o.mods[1]);
   dmg*=a.isP?1:[.67,1,1.22][skill()]*a.d.ai.dmg*(city?.elite?1.18:1)*(survival?1+Math.min(1.3,(stage-1)*.055):1);
-  if(a.d.boss===2&&['rush','upper'].includes(a.st)&&!blocked){gain(a,25);o.en=Math.max(0,o.en-25);cue(a,'HEAT DRAIN')}
+  if(a.d.boss===2&&kind==='heavy'&&['rush','upper'].includes(a.st)&&!blocked){gain(a,25);o.en=Math.max(0,o.en-25);cue(a,'HEAT DRAIN')}
   const punch=['jab','heavy'].includes(a.st)&&kind===a.st;
   if(!blocked&&punch){
    a.combo=(a.combo||0)+1;a.chainUntil=a.t+.89;
@@ -1997,7 +2011,7 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py){const blocked=o.st==='block'&&
   else{o.kx=dir*kb;o.flashT=.09;o.combo=0;o.stun=kind==='jab'?.19:.5;
     if(o.core?.visible&&o.st==='rush'&&kind==='jab')o.kx=0;else setSt(o,'hit');if(o.y<0)o.vy=-200;
     snd(kind==='jab'?'hit':'heavy',o.x);flash(ix+cam,iy,kind==='jab'?60:110);sparks(ix+cam,iy,kind==='jab'?8:20);
-    if(!lesson&&kind!=='jab'&&(dmg>=21||a.charge>=.8||kb>=720||o.hp<=dmg)){
+    if(!lesson&&kind!=='jab'&&(dmg>=21||(a.st==='heavy'&&kind==='heavy'&&a.charge>=.8)||kb>=720||o.hp<=dmg)){
       impactLeft=.225;quake(21);debris(o.x,iy,economy?3:12,dir,'#af9da2');snd('floor',o.x,.56)
     }
     fracture(o,dir,kind,o.hp<=dmg);quake(kind==='jab'?6:14);hitstop=kind==='jab'?.042:.088;
@@ -2505,18 +2519,18 @@ function garage(){
  const c=city,max=DEFS[selected].hp,items=[];
  if(c.hp<max&&c.scrap>=15)items.push(option('REPAIR','FULL HP','15 SCRAP',()=>{c.scrap-=15;c.hp=max;garage()}));
  if(c.scrap>=20)items.push(option('TUNE','PISTONS +1','20 SCRAP',()=>{c.scrap-=20;build[0]++;garage()},goldCity));
- if(c.scrap>=35&&pairs.some(([a,b])=>!build[a]||!build[b]))items.push(option('FUSE','PAIR GEAR','35 SCRAP',fusion,'#ddadff'));
+ if(c.scrap>=35&&pairs.some(availablePair))items.push(option('FUSE','PAIR GEAR','35 SCRAP',fusion,'#ddadff'));
  items.push(option('LEAVE','BACK TO MAP','FREE',()=>{nextStop()},creamCity));
  station('GARAGE',items.length===1?'NO AFFORDABLE WORK':'REPAIRS AND UPGRADES',items)
 }
 function fusion(){
- const items=pairs.filter(([a,b])=>!build[a]||!build[b]).map(([a,b,name])=>option(name,perks[a][0],perks[b][0],()=>{city.scrap-=35;build[a]=Math.max(1,build[a]);build[b]=1;garage()},goldCity));
+ const items=pairs.filter(availablePair).map(([a,b,name])=>option(name,perks[a][0],perks[b][0],()=>{city.scrap-=35;build[a]=Math.max(1,build[a]);build[b]=1;garage()},goldCity));
  station('FUSION','INSTALL BOTH PARTS   /   35 SCRAP',[...items,option('BACK','GARAGE','FREE',garage)])
 }
 function encounter(event){const R=rollFor(400+city.stop),pickOne=a=>a[Math.floor(R()*a.length)];
  const c=city;
  const cash=()=>{c.scrap+=20;nextStop()};
- const legendaries=perks.map((_,i)=>i).filter(i=>rarity[i]===3&&!build[i]);
+ const legendaries=perks.map((_,i)=>i).filter(i=>rarity[i]===3&&canUpgrade(i));
  const offer=event==='MECHANIC'?option('TRADE','10 HP FOR ARMOR','ARMOR +2',()=>{c.hp=Math.max(1,c.hp-10);build[1]++;grant(1)}):
  event==='LAB 17'?option('EXPERIMENT','50 START HEAT','LOSE 15 HP',()=>{c.hp=Math.max(1,c.hp-15);c.bonus=50;nextStop()}):
  option('OPEN CRATE',legendaries.length?'50% LEGENDARY':'50% OVERDRIVE','50% EMPTY',()=>{if(R()<.5)grant(legendaries.length?pickOne(legendaries):6);else station('EMPTY CRATE','THE CONVOY WAS LOOTED',[option('MOVE ON','RETURN TO MAP','',()=>{nextStop()})])});
@@ -2888,7 +2902,7 @@ function grabStart(f,o){
  setSt(f,'grip');setSt(o,'caught');snd('latch',f.x);sparks((f.x+o.x)/2,GY-210,15)
 }
 function grapple(f,o){
- const lift=prototypeOn(5),end=lift?.66:.43,t=f.tt/end,k=curve(t);
+ const lift=f.isP&&prototypeOn(5),end=lift?.66:.43,t=f.tt/end,k=curve(t);
  if(o.st!=='caught'||phase!=='fight'){setSt(f,'idle');return}
  f.pose=motion(t,[[0,POSE.idle],[.2,scoop],[.67,carryPose],[1,castPose]]);
  o.x=clamp(f.x+f.face*(165-58*Math.sin(Math.PI*k)),130,WW-130);
@@ -3720,10 +3734,25 @@ try{
  const setting=localStorage.getItem(levelKey);
  if(['0','1','2'].includes(setting))difficulty=Number(setting);
  const q=JSON.parse(localStorage.getItem(runKey));
- if(q&&['route','fight','draft','retry'].includes(q.mode)&&Number.isInteger(q.city?.stop)&&q.city.stop>=1&&q.city.stop<=12&&q.build?.length===perks.length&&DEFS[q.selected]&&PIL[q.pilot]&&Array.isArray(q.city.mods)&&Array.isArray(q.city.history)&&q.stats&&Number.isInteger(q.city.seed))savedRun=q;
- const m=JSON.parse(localStorage.getItem(memoryKey));
- if(m&&Array.isArray(m.veterans)&&Number.isFinite(m.stamp))districtMemory=m
+ if(validCheckpoint(q))savedRun=q;
 }catch{}
+try{
+ const m=JSON.parse(localStorage.getItem(memoryKey));
+ if(m&&Array.isArray(m.veterans)&&m.veterans.every(i=>Number.isInteger(i)&&i>=0&&i<4)&&Number.isFinite(m.stamp))districtMemory=m
+}catch{}
+function validCheckpoint(q){
+ const c=q?.city,idx=(i,n)=>Number.isInteger(i)&&i>=0&&i<n;
+ if(!c||!['route','fight','draft','retry'].includes(q.mode)||!idx(c.stop-1,12)||!Number.isInteger(c.seed))return false;
+ if(!idx(q.selected,4)||!idx(q.pilot,PIL.length)||!idx(q.paint,paints.length)||!idx(q.starter,starters.length))return false;
+ if(!Array.isArray(q.build)||q.build.length!==perks.length||!q.build.every(validCount))return false;
+ if(!Array.isArray(c.mods)||!c.mods.every(i=>idx(i,experiments.length))||!Array.isArray(c.history)||!Number.isFinite(c.hp)||c.hp<=0||!validCount(c.scrap)||!validCount(c.attempt))return false;
+ if(q.shop==='SCRAP SHOP'&&(!Array.isArray(c.stock)||!c.stock.every(i=>idx(i,experiments.length))))return false;
+ if(!q.stats||!Object.keys(blankStats()).every(k=>validCount(q.stats[k])))return false;
+ if(q.mode==='draft')return Array.isArray(q.offers)&&q.offers.length===3&&q.offers.every(i=>idx(i,perks.length))&&idx(q.stage-1,11);
+ if(q.mode==='route')return true;
+ const roll=q.enemyRoll;
+ return idx(c.foe,DEFS.length)&&Array.isArray(roll?.levels)&&roll.levels.length===perks.length&&roll.levels.every(validCount)&&Array.isArray(roll.ids)&&roll.ids.every(i=>idx(i,perks.length))
+}
 function skill(){return daily||lesson?1:difficulty}
 function checkpoint(mode){
  if(!city||lesson||daily||survival)return;
@@ -3740,10 +3769,11 @@ function continueRun(){
  const r=JSON.parse(JSON.stringify(q));
  city=r.city;stage=r.stage;selected=r.selected;pilot=r.pilot;paint=r.paint;starter=r.starter;build=r.build;logbook=r.stats;lastXP=r.lastXP;
  pt=0;cutin=null;hitstop=shake=0;
+ // Rebuild the unlock notice before travel or startFight writes a fresh checkpoint.
+ prize=r.award&&milestonesText[r.award]?{n:r.award,t:0}:null;
  if(r.mode==='draft'){phase='between';offers=r.offers;focusCard=0;paintDistrict()}
  else if(r.shop==='GARAGE')garage();else if(r.shop==='SCRAP SHOP')bazaar();else if(r.mode==='route')travel();
  else{enemyRoll=r.enemyRoll;if(r.mode==='fight')city.attempt=Math.max(0,city.attempt-1);startFight(city.stop)}
- if(r.award&&milestonesText[r.award])prize={n:r.award,t:0};
  fit();snd('latch')
 }
 function rememberStreet(){
@@ -3812,7 +3842,7 @@ function comboTip(id){
  const effects=['DIVE BLAST','FAST THROWS','PARRY WAVE','TWIN RECHARGE','REVIVE FREEZE','PARRY REFILL'];
  const match=all.findIndex(([a,b])=>(id===a&&build[b])||(id===b&&build[a]));
  if(match>=0)return all[match][2]+' / '+effects[match];
- const pair=all.find(([a,b])=>id===a||id===b);
+ const pair=all.find(([a,b])=>usablePerk(a)&&usablePerk(b)&&(id===a||id===b));
  return pair&&rarity[pair[0]===id?pair[1]:pair[0]]<=tierLimit()?'PAIR WITH '+perks[pair[0]===id?pair[1]:pair[0]][0]:''
 }
 // Low-resolution scenery is composited behind the fighters and vehicles.
@@ -3901,7 +3931,7 @@ function finaleArt(){
 }
 
 var phase='title',pt=0,stage=1,pl=null,en=null,cutin=null,T=0;
-function startFight(i){hitArt=null;glassStart=logbook.glass;scars=[];wrecks=[];impactLeft=stormAge=0;offers=[];
+function startFight(i){clearControls();hitArt=null;glassStart=logbook.glass;scars=[];wrecks=[];impactLeft=stormAge=0;offers=[];
  
  tape=[];recordAt=0;finishName='';freshStreet();
  const hp=city?(city.attempt++?DEFS[selected].hp:city.hp):survival&&i>1?Math.min(pl.d.hp,pl.hp+Math.ceil(pl.d.hp*.25)):DEFS[selected].hp;
@@ -3911,7 +3941,7 @@ function startFight(i){hitArt=null;glassStart=logbook.glass;scars=[];wrecks=[];i
  if(city){
   city.changeAt=12;en.rivalScar=!!(!daily&&city.grudge&&city.grudge.id===city.foe&&(stage===3||en.d.boss));if(paint){pl.base.set(dyes[paint]);paintTrim(pl)}
   pl.en=Math.min(100,pl.en+city.bonus+Math.min(100,25*(city.attempt-1)));
-  if(city.elite){en.hp=en.dhp=Math.round(en.d.hp*1.25);en.limit=en.hp;en.en=65;en.base.set('#ae4862')}
+  if(city.elite){en.hp=en.dhp=Math.round(en.d.hp*1.25);en.limit=en.hp;en.en=Math.min(100,en.en+65);en.base.set('#ae4862')}
  }
  battleStart();parts=[];rings=[];resetCars();phase='intro';checkpoint('fight');pt=0;cutin=null;cam=clamp(900-W/2,0,WW-W)}
 pl=mkF(DEFS[0],560,1,true);en=mkF(DEFS[3],1240,-1,false);resetCars();
@@ -4661,9 +4691,9 @@ function step(dt){if(paused||hub)return;T+=dt;
  if(showing()){if(prize.t===0)snd('equip');prize.t+=dt;if(prize.t>=3.3)dismissPrize();return}
 
  pt+=dt;
- if(phase==='bulletin'){if(pt>6||pt>.25&&pressed.ok){clearControls();travel()}return}
+ if(phase==='bulletin'){const skip=pressed.ok;delete pressed.ok;if(pt>6||pt>.25&&skip){clearControls();travel()}return}
  if(phase==='route')return;
- if(phase==='replay'){if(pt>=1.45||pt>.25&&pressed.ok){phase=afterTape;pt=0;clearControls();if(phase==='between'&&!offers.length)deal()}return}
+ if(phase==='replay'){const skip=pressed.ok;delete pressed.ok;if(pt>=1.45||pt>.25&&skip){phase=afterTape;pt=0;clearControls();if(phase==='between'&&!offers.length)deal()}return}
   for(const k in pressed)if(k!=='ok'&&phase!=='fight')delete pressed[k];
   if(phase==='title'){if(pressed.ok){delete pressed.ok;pick(choice)}}
   else if(phase==='intro'){
