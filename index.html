@@ -239,6 +239,8 @@ function snd(k,x=camX,level=1){
  }
  const hiss=(f,e,l,w,o=0,p=0)=>layer(f,e,l,w,o,'noise',p);
  const steel=(f,w,l)=>[1,1.52,2.77,4.14,6.35].forEach((a,i)=>layer(a*f,a*f*.982,l/(1+i*.23),w/(1+i),i*.002));
+ if(k==='dent'){steel(310,.035,.16);hiss(3700,620,.1,.10)}
+ if(k==='rip'){steel(145,.083,.46);hiss(4600,550,.34,.28);layer(152,42,.35,.3);steel(415,.028,.21)}
  if(k==='shock'){
  layer(91,28,.85,.58);hiss(300,75,1.2,.72);hiss(2800,590,.94,.18,.28);
  for(let i=0;i<5;i++)hiss(2600+i*590,580,.42,.13,.32+i*.09,R()-.5)
@@ -517,6 +519,8 @@ function meshPixels(root,f){
  col=f.pixels[iy*w+ix];
  if(f.ruin&&f.ruin.base&&iy===h-1-f.ruin.split&&(pt-f.ruin.first)%f.ruin.interval>f.ruin.interval*.57)col=0xff87d5ff
  }else if(eye)col=f.isP?0xfffcffff:0xff9fcdff;
+ else if(m.gear?.hp&&T-m.gear.last<.12)col=color32(255,215,145);
+ else if(m.gear?.hp&&m.gear.hp<m.gear.max&&Math.sin(T*21+m.gear.id)>.71)col=color32(224,74,38);
  else if(m.emit)col=m.emit;
  else if(bright)col=color32(255,135,81);
  else{
@@ -613,6 +617,7 @@ let turnAlpha=.22;function render3D(dt){
  shadow(sxWorld(c.x),groundY+c.z*.135*zoom,zoom*(c.bus?94:49)*clamp(1-c.hop/460,.4,1),3,c.hop>60?'#1511264a':'#15112690');
  meshPixels(c.m,null)
  }
+ drawScrap();
  const eyes=[];
  for(const f of [pl,en]){
  f.m.root.rotation.y=f.ry-f.face*.40;
@@ -749,7 +754,7 @@ let build=perks.map(()=>0),offers=[],focusCard=0;
 function runStats(){
  const el=document.getElementById('runStats');
  el.replaceChildren();
- const list=perks.flatMap(([name,,,color],i)=>build[i]?[[name+(i<7?' X'+build[i]:''),inks[rarity[i]]]]:[]);
+ const list=perks.flatMap(([name,,,color],i)=>build[i]?[[name+(!pl.mods[i]?' OFF':i<7?' X'+build[i]:''),!pl.mods[i]?'#ff728a':inks[rarity[i]]]]:[]);
  if(!list.length)return;
  el.scrollTop=0;
  list.forEach(([str,c])=>{
@@ -870,7 +875,7 @@ function draft(){
   txt(name,cx,309,35,cream);box(cx-114,330,228,2,color+'66');
   txt(stat,cx,355,26,'#f1edff');txt(bonus,cx,392,26,color)
  });
- txt('NEXT: '+shortName(rival(stage+1))+'  /  '+(survival?'25% REPAIR':'FULL REPAIR'),480,455,26,cream);
+ txt('NEXT: '+shortName(rival(stage+1))+'  /  '+(survival?'25% HP + GEAR REPAIR':'FULL REPAIR'),480,455,26,cream);
  txt(touchMode?'TAP A CARD TO CONTINUE':'A / D TO CHOOSE    ENTER TO EQUIP',480,503,24,gold)
 }
 const arenas=['MOSCOW COURTYARD','SIBERIAN FOUNDRY','VLADIVOSTOK BAY','DISTRICT ZERO'];
@@ -1022,7 +1027,7 @@ function machineFace(size,row){
 }
 function mkF0(d,x,face,isP){const r=rng(d.bw*31+d.bh);const wins=[];for(let i=0;i<d.rows*d.cols;i++)wins.push({lit:r()<.42,warm:r()<.5,thr:.12+r()*.85,fire:r()<.3});
   const holes=[];for(let i=0;i<6;i++)holes.push({x:(r()-.5)*.8,y:r()*.85+.05,thr:.25+i*.12,s:9+r()*9,seed:r()*99});
-  return{d,mods:isP?build:(enemyRoll?.levels||perks.map(()=>0)),x,y:0,vx:0,vy:0,kx:0,face,isP,st:'idle',t:0,tt:0,hp:d.hp,dhp:d.hp,en:0,wp:0,pose:POSE.idle.slice(),fall:0,didHit:false,atkId:0,seen:0,
+  return{d,mods:(isP?build:(enemyRoll?.levels||perks.map(()=>0))).slice(),x,y:0,vx:0,vy:0,kx:0,face,isP,st:'idle',t:0,tt:0,hp:d.hp,dhp:d.hp,en:0,wp:0,pose:POSE.idle.slice(),fall:0,didHit:false,atkId:0,seen:0,
     wins,holes,scar:new Uint8Array(220*260),aiCd:.8,aiBlock:0,flashT:0,stun:0,steamT:0}}
 function setSt(f,s){f.finisher=s==='heavy'&&f.combo>=2&&f.t<f.chainUntil;if(['jab','heavy','hit'].includes(s))f.startPose=f.pose.slice();f.st=s;f.tt=0;f.didHit=false;if(s==='jab'||s==='heavy'||['slam','rush','upper','quake'].includes(s))f.atkId++}
 
@@ -1032,18 +1037,121 @@ const equipmentCube=new THREE.BoxGeometry(1,1,1);
 equipmentCube.setAttribute('color',new THREE.BufferAttribute(new Float32Array(equipmentCube.attributes.position.array.length).fill(1),3));
 const equipmentPalette=new Map();
 let auraMask=null;
+// Each fight owns its equipment and durability. Keep the run inventory intact.
+const scrapParts=[];
+const targets={
+ high:[9,5,2,18,6,17,11,8,19,4],
+ arms:[0,13,14,15,7,12,16,11,17,19],
+ low:[10,3,4,19,8,15,0]
+};
+function damageEquipment(f,kind,dir,attack){
+ const k=f.kit;
+ if(!k||f.ruin)return;
+ const priority=kind==='jab'?targets.arms:['slam','dive','wave'].includes(kind)?targets.low:targets.high;
+ const id=f.mods[1]?1:priority.find(i=>f.mods[i])??f.mods.findIndex(Boolean);
+ if(id<0)return;
+ const part=k.parts[id],force=kind==='jab'?1:kind==='heavy'&&attack==='heavy'?3:4;
+ part.hp=Math.max(0,part.hp-force);
+ part.last=T;
+ const broken=!part.hp;
+ if(broken||!f.report||f.report.hp||T-f.report.last>1)f.report=part;
+ f.m.root.updateMatrixWorld(true);
+ const center=part.meshes[0].matrixWorld.elements;
+ sparks(center[12],GY-center[13],broken?18:5);
+ if(!broken){snd('dent',f.x);return}
+ f.mods[id]=0;
+ k.legend=equipped(f,'life')||equipped(f,'time')||equipped(f,'heat');
+ if(id===trait.jump)k.jets.forEach(p=>p.visible=false);
+ if(id===trait.ice)f.chill=0;
+ if(id===4)f.en=Math.max(0,f.en-25*part.level);
+ if(id===0){
+  // Slide any intact knuckle attachments onto the smaller base fists.
+  const inset=9+Math.min(5,part.level-1)*1.5;
+  for(const m of k.parts[trait.breaker]?.meshes||[])if(f.mods[trait.breaker])m.position.y+=inset;
+  for(const m of k.parts[trait.ice]?.meshes||[])if(f.mods[trait.ice])m.position.z-=Math.sign(m.position.z)*inset
+ }
+ // Detach each mounting separately, preserving its actual world pose.
+ const groups=new Map();
+ for(const m of part.meshes){
+  m.emit=0;
+  if(k.jets.includes(m.parent)){m.visible=false;continue}
+  const mount=k.clocks.includes(m.parent)?m.parent.parent:m.parent;
+  if(!groups.has(mount))groups.set(mount,[]);
+  groups.get(mount).push(m)
+ }
+ let index=0;
+ for(const pieces of groups.values()){
+  const body=new THREE.Group(),pos=body.position;
+  for(const m of pieces)pos.add(new THREE.Vector3().setFromMatrixPosition(m.matrixWorld));
+  pos.multiplyScalar(1/pieces.length);
+  let radius=0;
+  for(const m of pieces){
+   m.matrixWorld.decompose(m.position,m.quaternion,m.scale);
+   m.position.sub(pos);body.add(m);
+   radius=Math.max(radius,m.position.length()+m.scale.length()*.36)
+  }
+  const i=index++;
+  scrapParts.push({body,radius:Math.min(62,radius),vx:dir*(235+R()*220)*(i%3===1?-.61:1),
+   vy:220+R()*320,vz:55+R()*160,spin:(i%2?1:-1)*(5+R()*6),age:0,bounces:0});
+  flash(pos.x,GY-pos.y,44);debris(pos.x,GY-pos.y,5,dir,'#8596ae')
+ }
+ snd('rip',f.x);quake(8)
+}
+function updateScrap(dt){
+ for(let i=scrapParts.length-1;i>=0;i--){
+  const q=scrapParts[i],p=q.body.position;
+  q.age+=dt;
+  if(q.age>3){scrapParts.splice(i,1);continue}
+  if(q.bounces<3){
+   p.x+=q.vx*dt;p.z+=q.vz*dt;q.vy-=1420*dt;p.y+=q.vy*dt;
+   q.body.rotation.z+=dt*q.spin;q.body.rotation.x+=dt*q.spin*.44;
+   if(p.y<q.radius&&q.vy<0){
+    p.y=q.radius;q.bounces++;q.vy*=-.36;q.vx*=.56;q.vz*=.42;q.spin*=-.52;
+    if(q.bounces===1){snowBurst(p.x,GY,9,180);sparks(p.x,GY,4)}
+   }
+  }
+  if(q.age>2.5)q.body.scale.setScalar(Math.max(.01,1-(q.age-2.5)*2))
+ }
+}
+function drawScrap(){
+ for(const {body,radius} of scrapParts){
+  const p=body.position;
+  shadow(sxWorld(p.x),groundY+.135*p.z*zoom,radius*zoom*body.scale.x,2,'#19132a85');
+  meshPixels(body,null)
+ }
+}
+function gearReport(f,x,y,w,left){
+ const part=f.report;
+ if(!part||T-part.last>(part.hp?1.12:2.05))return false;
+ const color=part.hp?'#ffcd70':'#ff8294';
+ const label=perks[part.id][0]+(part.hp?'':' OFFLINE');
+ if(!part.hp){
+  txt(label,x+w/2,y+33,label.length>18?22:26,color,'center',0)
+ }else{
+  txt(label,left?x:x+w,y+33,26,color,left?'left':'right',0);
+  const sx=left?x+w-104:x;
+  g.fillStyle='#594156';g.fillRect(sx,y+27,104,11);g.fillStyle=color;
+  const len=104*part.hp/part.max;g.fillRect(sx+(left?0:104-len),y+27,len,11)
+ }
+ return true
+}
 function attachEquipment(f){
  const build=f.mods,has=key=>equipped(f,key);
  if(!build.some(Boolean))return;
  const {torso,aF,aB,lF,lB}=f.m,h=f.d.bh,w=f.d.bw/2;
  const iron='#363b58',alloy='#8597b4',edge='#c7dded',red='#c24150',brass='#e99c44';
- const kit=f.kit={lamps:[],jets:[],clocks:[],legend:has('life')||has('heat')||has('time')};
+ let current;
+ const parts=build.map((level,id)=>{
+  const max=(id===1?5:[3,3,4,5][rarity[id]])+Math.min(4,level-1);
+  return level?{id,level,hp:max,max,last:-10,meshes:[]}:null
+ });
+ const kit=f.kit={parts,lamps:[],jets:[],clocks:[],legend:has('life')||has('heat')||has('time')};
  function block(parent,x,y,z,width,height,depth,color,rot=0){
   if(!equipmentPalette.has(color)){
    const finish=bas(color);finish.color.convertLinearToSRGB().multiplyScalar(.79);equipmentPalette.set(color,finish)
   }
   const m=new THREE.Mesh(equipmentCube,equipmentPalette.get(color));
-  m.scale.set(width,height,depth);m.position.set(x,y,z);m.rotation.z=rot;parent.add(m);return m
+  m.gear=current;current.meshes.push(m);m.scale.set(width,height,depth);m.position.set(x,y,z);m.rotation.z=rot;parent.add(m);return m
  }
  function lamp(parent,x,y,z,width,height,depth,color,mode,radius=0){
   const m=block(parent,x,y,z,width,height,depth,iron);
@@ -1055,7 +1163,7 @@ function attachEquipment(f){
   const arm=s>0?aF:aB,leg=s>0?lF:lB,hand=arm.el;
   const fist=build[0]?32+Math.min(5,build[0]-1)*1.5:23;
   // Boxing cylinders, drive rods and individually raised knuckles.
-  if(build[0]){
+  if((current=parts[0])){
    block(hand,2,-77,0,fist*2,fist*2,fist*2,iron);
    block(hand,2,-73,0,2*fist+3,32,fist*2+3,brass);
    block(hand,2,-65,s*(fist+2),fist*2,7,3,edge);
@@ -1065,7 +1173,7 @@ function attachEquipment(f){
    }
    for(const side of [-1,1])block(hand,side*18,-33,0,9,38,12,edge)
   }
-  if(build[1]){
+  if((current=parts[1])){
    const q=Math.min(4,build[1]);
    block(arm.up,0,0,0,71,55,59,iron);
    block(arm.up,0,17,0,76,23,63,alloy);
@@ -1077,39 +1185,39 @@ function attachEquipment(f){
    block(leg.kn,0,-8,s*38,36,6,4,edge);
    for(let i=0;i<3;i++)block(torso,0,12+i*13,s*44,f.d.bw-4-i*5,10,9,i===0?alloy:iron)
   }
-  if(build[2]){
+  if((current=parts[2])){
    const x=-w*.49;
    block(torso,x,h+17,s*22,23,64,20,iron);
    block(torso,x,h+45,s*22,29,10,24,brass);
    lamp(torso,x,h+30,s*33,16,6,3,'#ff9944','heat',11)
   }
-  if(build[3]){
+  if((current=parts[3])){
    block(leg.kn,-28,-29,0,19,57,38,iron,.15);
    for(let j=0;j<3;j++)lamp(leg.kn,-28,-11-13*j,s*21,22,6,5,'#67ffdc','run',j===1?10:0)
   }
-  if(build[4]){
+  if((current=parts[4])){
    block(torso,w*.77,h*.48,s*42,13,h*.62,8,iron);
    for(let j=0;j<4;j++)lamp(torso,w*.77,h*(.26+.13*j),s*47,8,h*.09,4,'#ffb838','heat',j===0?9:0)
   }
-  if(build[5]){
+  if((current=parts[5])){
    block(torso,-w*.75,h+23,s*19,14,80,13,brass,.55);
    block(torso,-w*.75-24,h+56,s*19,32,12,17,iron);
    block(torso,-w*.75-33,h+37,s*19,5,32,6,edge);
    block(torso,-w*.75-29,h+19,s*19,15,7,10,brass)
   }
-  if(build[6]){
+  if((current=parts[6])){
    block(torso,0,h+21,s*28,26,33,23,iron);
    lamp(torso,0,h+26,s*41,17,18,6,'#ff428b','heat',18)
   }
-  if(has('pull')){
+  if((current=parts[trait.pull])){
    block(hand,0,-25,s*24,25,29,9,iron);
    for(const y of [-32,-24,-16])block(hand,0,y,s*30,22,4,4,brass)
   }
-  if(has('scrap')){
+  if((current=parts[trait.scrap])){
    block(torso,-w*.68,h*.55,s*44,26,52,10,red);
    for(let i=-1;i<=1;i++)lamp(torso,-w*.68,h*.55+i*13,s*51,19,6,4,'#ffbf57','carry',i===0?10:0)
   }
-  if(has('jump')){
+  if((current=parts[trait.jump])){
    const x=-w-27,z=s*34,y=h*.59;
    block(torso,x+18,y,z,42,66,24,iron);
    block(torso,x,y,z,39,110,37,iron);
@@ -1124,48 +1232,48 @@ function attachEquipment(f){
    const plume=new THREE.Group();plume.position.set(x,y-69,z);torso.add(plume);kit.jets.push(plume);
    for(let j=0;j<4;j++)lamp(plume,0,-8-j*15,0,28-j*6,16,29-j*6,['#fffef1','#86ffff','#27cfff','#557bff'][j],'flame',j===1?21:0)
   }
-  if(has('dive')){
+  if((current=parts[trait.dive])){
    block(leg.ft,8,-12,0,105,24,59,iron);
    block(leg.ft,44,-4,0,35,27,62,brass);
    lamp(leg.ft,8,-16,s*31,95,6,4,'#ff9b4a','dive',10)
   }
-  if(equipped(f,'counter')){
+  if((current=parts[trait.counter])){
    block(arm.up,2,-44,s*23,36,30,14,red);
    lamp(arm.up,2,-44,s*31,24,9,5,'#ff7450','guard',11)
   }
-  if(has('magnet')){
+  if((current=parts[trait.magnet])){
    block(hand,-3,-16,0,54,10,54,red);
    for(let j of [-1,1]){
     block(hand,j*23,-28,0,11,30,53,red);
     lamp(hand,j*23,-44,0,11,11,54,'#88faff','carry',9)
    }
   }
-  if(has('breaker')){
+  if((current=parts[trait.breaker])){
    for(let j=-1;j<=1;j++)block(hand,j*17,-fist-82,0,12,27,39,brass,j*.16)
   }
-  if(has('wave')){
+  if((current=parts[trait.wave])){
    block(hand,0,-51,0,57,16,57,iron);
    lamp(hand,0,-51,0,59,8,60,'#d298ff','hook',15)
   }
-  if(has('ice')){
+  if((current=parts[trait.ice])){
    for(let j=-1;j<=1;j++)lamp(hand,j*15,-78,s*(fist+6),9,26-Math.abs(j)*8,6,'#77faff','jab',j===0?15:0)
   }
-  if(has('heal')){
+  if((current=parts[trait.heal])){
    block(hand,0,-32,s*35,30,30,8,iron);
    for(const v of [0,1])lamp(hand,0,-32,s*40,v?7:22,v?22:7,4,'#6bffb4','hook',v?10:0)
   }
-  if(has('life')){
+  if((current=parts[trait.life])){
    block(arm.up,0,2,s*37,39,38,8,iron);
    block(arm.up,0,2,s*42,32,31,5,red);
    for(const v of [0,1])lamp(arm.up,0,2,s*46,v?9:26,v?26:9,4,'#ffefa6','life',v?20:0)
   }
-  if(has('heat')){
+  if((current=parts[trait.heat])){
    const x=w*.55;
    block(torso,x,h+14,s*31,32,46,25,iron);
    block(torso,x,h+39,s*31,38,9,30,brass);
    for(const j of [-1,1])lamp(torso,x+j*7,h+18,s*46,9,29,6,'#ffad38','twin',j>0?23:0)
   }
-  if(has('time')){
+  if((current=parts[trait.time])){
    const clock=new THREE.Group();clock.position.set(-8,Math.max(41,h*.32),s*49);torso.add(clock);
    block(clock,0,0,0,49,49,7,iron,.785);
    for(let i=0;i<12;i++){
@@ -1180,7 +1288,7 @@ function attachEquipment(f){
 }
 function animateEquipment(f){
  const k=f.kit;if(!k)return;
- const burning=!f.ruin&&(f.st==='jump'||f.st==='slam'||f.st==='dive');
+ const burning=equipped(f,'jump')&&!f.ruin&&(f.st==='jump'||f.st==='slam'||f.st==='dive');
  for(const [i,p] of k.jets.entries()){
   p.visible=burning;p.scale.y=(f.vy<0?1.38:.48)+.18*Math.sin(T*49+i*3)
  }
@@ -1188,7 +1296,7 @@ function animateEquipment(f){
  const live={jet:burning,flame:burning,run:f.st==='walk',guard:f.st==='block',hook:f.st==='heavy',jab:f.st==='jab',
   dive:f.st==='dive',carry:!!f.cargo,heat:f.en>=100||cutin?.left===f.isP,life:!f.rebooted,twin:!f.twinUsed,clock:(f.isP?en:pl).stasis>0};
  for(const l of k.lamps){
-  l.hot=live[l.mode];l.off=!!f.ruin||(l.mode==='life'&&f.rebooted)||(l.mode==='twin'&&f.twinUsed);
+  l.hot=live[l.mode];l.off=!l.m.gear.hp||!!f.ruin||(l.mode==='life'&&f.rebooted)||(l.mode==='twin'&&f.twinUsed);
   l.m.emit=l.off?0:l.m.lit
  }
 }
@@ -1726,7 +1834,7 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py){const blocked=o.st==='block'&&
     fracture(o,dir,kind,o.hp<=dmg);quake(kind==='jab'?6:14);hitstop=kind==='jab'?.042:.088;
     gain(a,kind==='jab'?11:20);gain(o,8)}
   if(!blocked){
-   o.pilotHit=T;
+   o.pilotHit=T;damageEquipment(o,kind,dir,a.st);
    if(kind==='jab'&&equipped(a,'ice')){
     a.chill=((a.chill||0)+1)%3;if(!a.chill)freezeFoe(o,o.isP?.6:1)
    }
@@ -2086,7 +2194,7 @@ var phase='title',pt=0,stage=1,pl=null,en=null,cutin=null,T=0;
 function startFight(i){
  const hp=survival&&i>1?Math.min(pl.d.hp,pl.hp+Math.ceil(pl.d.hp*.25)):DEFS[selected].hp;
  if(i===1)score=0;
- notice=null;hitstop=0;shake=0;stage=i;rollEnemy(i);blasts.length=0;paintDistrict();resetStreet();killF(pl);killF(en);
+ notice=null;hitstop=0;shake=0;stage=i;scrapParts.length=0;rollEnemy(i);blasts.length=0;paintDistrict();resetStreet();killF(pl);killF(en);
  camX=900;zoom=.41;pl=mkF(DEFS[selected],520,1,true);pl.hp=pl.dhp=hp;pl.en=Math.min(100,25*build[4]);en=mkF(rival(i),1280,-1,false);en.en=25*en.mods[4];parts=[];rings=[];resetCars();phase='intro';pt=0;cutin=null;cam=clamp(900-W/2,0,WW-W)}
 pl=mkF(DEFS[0],560,1,true);en=mkF(DEFS[3],1240,-1,false);resetCars();
 
@@ -2762,7 +2870,7 @@ function step(dt){if(paused)return;T+=dt;pt+=dt;
  }}
   parts=parts.filter(p=>p.life>0);if(parts.length>1200)parts.splice(0,parts.length-1200);
   for(const r of rings)r.t+=dt;rings=rings.filter(r=>r.t<.6);
-  streetStep(dt);winterTick(dt);
+  streetStep(dt);winterTick(dt);updateScrap(dt);
   for(const f of flakes){f.y+=(40+60*f.z)*dt;f.x+=(-30*f.z+Math.sin(T+f.ph)*14)*dt;if(f.y>H){f.y=-4;f.x=R()*W}if(f.x<-5)f.x+=W+10}
   shake*=Math.exp(-9*dt);
   const tc=clamp((pl.x+en.x)/2-W/2,0,WW-W);cam=lerp(cam,tc,Math.min(1,dt*5));
@@ -2784,7 +2892,8 @@ const shortName=d=>['BIG DAD-9','K-7','P-44','HC-16',null,'THE MINISTRY'][d.pilo
 function hud(){
  portrait(11,11,65,selected,false);portrait(W-76,11,65,en.d.pilot,true);
  bar(90,9,328,pl,true);bar(W-418,9,328,en,false);
- txt(shortName(pl.d),90,69,26,'#fff','left',0);txt(shortName(en.d),W-90,69,26,'#fff','right',0);
+ if(!gearReport(pl,90,36,328,true))txt(shortName(pl.d),90,69,26,'#fff','left',0);
+ if(!gearReport(en,W-418,36,328,false))txt(shortName(en.d),W-90,69,26,'#fff','right',0);
  txt(survival?'WAVE':'ROUND',480,25,26,'#ffd45a','center',0);
  txt(survival?String(stage):stage+'/4',480,60,36,'#fff','center',0)
 }
