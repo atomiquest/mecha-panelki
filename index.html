@@ -859,7 +859,9 @@ function deal(){const R=rollFor(300+stage);
  const weights=[52,30,14,4];
  // One premium roll per draft. The boss and the wave before it raise the floor.
  for(let slot=0;slot<3;slot++){
-  const floor=slot?(city?.elite?1:0):stage%4===0?3:stage%4===3||city?.elite?2:1;
+  // The final campaign draft is the first chance to equip legendary gear.
+  const premium=stage%4===0||(city&&stage===11)?3:stage%4===3||city?.elite?2:1;
+  const floor=Math.min(tierLimit(),slot?(city?.elite?1:0):premium);
   const fresh=pool.filter(i=>i>=7&&rarity[i]>=floor);
   const candidates=!slot&&fresh.length?fresh:pool;
   const available=weights.map((_,t)=>t).filter(t=>candidates.some(i=>rarity[i]===t));
@@ -3760,10 +3762,11 @@ function drill(i){
 function coach(c,dt){
  const l=lesson;l.time+=dt;
  if(l.i===0&&pl.x>=780)drill(1);
- if(l.i===1&&pl.y< -50)drill(2);
+ if(l.i===1&&pl.y< -50)l.jumped=true;
+ if(l.i===1&&l.jumped&&pl.y>=0)drill(2);
  if(l.i===5&&pl.cargo)drill(6);
  if(l.i===6&&!pl.cargo&&logbook.cars&&!cars.some(v=>v.missile))drill(7);
- if(l.i===7)pl.en=100;
+ if(l.i===7&&pl.st!=='slam')pl.en=100;
  const key=drills[l.i][3];
  for(const k of ['jump','jab','heavy','block','grab','special','dodge'])if(k!==key&&!(l.i===6&&['jab','heavy'].includes(k)))c[k]=false;
  if(l.i)c.mx=0;else c.mx=Math.max(0,c.mx);
@@ -3775,11 +3778,12 @@ function practiceBot(){
 }
 function trainingHUD(){
  const i=lesson.i,[label,key,padKey,action]=drills[i];
+ const busy=i===1&&lesson.jumped||i===6&&!pl.cargo||i===7&&pl.st==='slam';
  g.save();uiBox();g.translate(0,-67);
  px(181,94,598,73,'#101027f5');px(181,94,6,73,pinkCity);
  word((i+1)+'/8   '+label,480,115,4,creamCity,540);
  const touch=['HOLD RIGHT','TAP JUMP','TAP JAB','TAP HOOK','HOLD BLOCK','TAP LIFT','TAP THROW','TAP HEAT'];
- word(padUnit?padKey:touchMode?touch[i]:key,480,148,3,goldCity);
+ word(busy?'':padUnit?padKey:touchMode?touch[i]:key,480,148,3,goldCity);
  for(let j=0;j<8;j++)px(181+j*75,168,72,5,j<=i?cyanCity:'#403856');
  g.translate(0,67);px(360,463,240,64,'#201934ef');word(touchMode?'SKIP':'SKIP / ENTER',480,495,3,creamCity);g.restore()
 }
