@@ -769,9 +769,10 @@ function runStats(){
  const el=document.getElementById('runStats');
  el.replaceChildren();
  const list=perks.flatMap(([name],i)=>build[i]||pl.mods[i]?[[name+(!pl.mods[i]?' OFF':pl.kit?.parts[i]?.stolen?' +':i<7?' X'+pl.mods[i]:''),!pl.mods[i]?'#ff728a':pl.kit?.parts[i]?.stolen?'#72faff':inks[rarity[i]]]]:[]);
- if(phase==='route'){list.splice(0,list.length,...build.flatMap((n,i)=>n?[[perks[i][0]+(n>1?' X'+n:''),inks[rarity[i]]]]:[]))}
+ const inventory=phase==='route'||phase==='between';
+ if(inventory){list.splice(0,list.length,...build.flatMap((n,i)=>n?[[perks[i][0]+(n>1?' X'+n:''),inks[rarity[i]]]]:[]))}
  if(city)list.unshift([city.scrap+' SCRAP',goldCity]);
- pairs.forEach(([a,b,n],i)=>{if(phase==='route'?build[a]&&build[b]:activePair(pl,i))list.push([n,cyanCity],[['DIVE BLAST','FAST THROWS','PARRY WAVE'][i],goldCity])});
+ pairs.forEach(([a,b,n],i)=>{if(inventory?build[a]&&build[b]:activePair(pl,i))list.push([n,cyanCity],[['DIVE BLAST','FAST THROWS','PARRY WAVE'][i],goldCity])});
  if(!list.length)return;
  el.scrollTop=0;
  list.forEach(([str,c])=>{
@@ -1893,7 +1894,7 @@ function weapons(dt,fxdt){
  for(let i=blasts.length-1;i>=0;i--){blasts[i].t+=fxdt;if(blasts[i].t>1.14)blasts.splice(i,1)}
  anchorLoad(pl,en);anchorLoad(en,pl);
  for(const v of cars){
- if(!v.missile||dt<=0)continue;
+ if(cutin||!v.missile||dt<=0)continue;
  const gap=(v.target.x-v.x)*v.dir-v.target.d.bw*.4*v.target.d.s-v.halfW*.6;
  const move=gap>0&&gap<v.speed*dt?(gap+.01)/v.speed:dt;
  v.age+=dt;v.x+=v.vx*move;v.alt+=v.vy*move-.5*v.gravity*move*move;v.vy-=v.gravity*move;v.angle+=move*v.spin;if(v.miss)v.z=Math.min(300,v.z+move*510);
@@ -2423,16 +2424,16 @@ function campaign(){
  city={stop:1,scrap:0,hp:DEFS[selected].hp,elite:false,sky:0,foe:1,history:[],attempt:0,bonus:0};
  pilot=selected;paint=starter=0;hangar()
 }
-function hangar(){
+function hangar(focus=3){
  const ids=[selected,...[0,1,2,3,4].filter(i=>i!==selected&&xp>=[0,100,350,800,1500][i])];
  const count=milestones.filter(v=>v<=xp).length;
  const next=[100,200,350,600,800,1200,1500].find(v=>v>xp)||1500;
  station('DISPATCH',xp+' XP   /   '+(xp<next?'NEXT UNLOCK AT '+next+' XP':'ALL KITS OPEN'),[
- option('PILOT',PIL[pilot].nm,ids.length>1?'SWITCH':'100 XP',()=>{pilot=ids[(ids.indexOf(pilot)+1)%ids.length];hangar()}),
- option('PAINT',paints[paint],count>1?'CHANGE':'200 XP',()=>{paint=(paint+1)%count;hangar()},dyes[paint]||creamCity),
- option('START KIT',starter?perks[starters[starter]][0]:'STANDARD',count>1?'CHANGE':'200 XP',()=>{starter=(starter+1)%count;hangar()},goldCity),
+ option('PILOT',PIL[pilot].nm,ids.length>1?'SWITCH':'100 XP',()=>{pilot=ids[(ids.indexOf(pilot)+1)%ids.length];hangar(0)}),
+ option('PAINT',paints[paint],count>1?'CHANGE':'200 XP',()=>{paint=(paint+1)%count;hangar(1)},dyes[paint]||creamCity),
+ option('START KIT',starter?perks[starters[starter]][0]:'STANDARD',count>1?'CHANGE':'200 XP',()=>{starter=(starter+1)%count;hangar(2)},goldCity),
  option('DEPLOY',shortName(DEFS[selected]),'12 STOPS',()=>{if(starter)build[starters[starter]]=1;travel()},pinkCity)
- ]);cursor=3
+ ]);cursor=focus
 }
 function travel(){
  const c=city,n=c.stop,b=Math.floor((n-1)/4),boss=n%4===0;
@@ -2475,9 +2476,10 @@ function fusion(){
 function encounter(event){
  const c=city;
  const cash=()=>{c.scrap+=20;nextStop()};
+ const legendaries=perks.map((_,i)=>i).filter(i=>rarity[i]===3&&!build[i]);
  const offer=event==='MECHANIC'?option('TRADE','10 HP FOR ARMOR','ARMOR +2',()=>{c.hp=Math.max(1,c.hp-10);build[1]++;grant(1)}):
  event==='LAB 17'?option('EXPERIMENT','50 START HEAT','LOSE 15 HP',()=>{c.hp=Math.max(1,c.hp-15);c.bonus=50;nextStop()}):
- option('OPEN CRATE','50% LEGENDARY','50% EMPTY',()=>{const id=pickOne(perks.map((_,i)=>i).filter(i=>rarity[i]===3&&!build[i]));if(R()<.5)grant(id??6);else station('EMPTY CRATE','THE CONVOY WAS LOOTED',[option('MOVE ON','RETURN TO MAP','',()=>{nextStop()})])});
+ option('OPEN CRATE',legendaries.length?'50% LEGENDARY':'50% OVERDRIVE','50% EMPTY',()=>{if(R()<.5)grant(legendaries.length?pickOne(legendaries):6);else station('EMPTY CRATE','THE CONVOY WAS LOOTED',[option('MOVE ON','RETURN TO MAP','',()=>{nextStop()})])});
  station(event,'UNMARKED DISTRICT',[offer,option('SALVAGE','TAKE 20 SCRAP','SAFE',cash,goldCity)])
 }
 function cityScreen(){
@@ -3355,13 +3357,18 @@ function step(dt){if(paused)return;T+=dt;pt+=dt;
     if(city&&live&&pt>=city.changeAt){city.sky=(city.sky+1+Math.floor(R()*3))%4;city.changeAt+=14;cue(pl,climates[city.sky],cyanCity)}
     if(live&&pl.stasis>0)pl.stasis=Math.max(0,pl.stasis-dt);
     else upd(pl,en,live?c:{mx:0},dt);
-    if(en.stasis>0&&phase==='fight')en.stasis=Math.max(0,en.stasis-dt);
-    else upd(en,pl,live?ai(en,pl,dt):{mx:0},dt);
-    moveWave(dt,pl,en);moveWave(dt,en,pl);
+    // A special or boss transition can begin during the player's update.
+    // Suspend the remaining actions on the same tick as the cut-in.
+    if(!cutin){
+     if(en.stasis>0&&phase==='fight')en.stasis=Math.max(0,en.stasis-dt);
+     else upd(en,pl,phase==='fight'?ai(en,pl,dt):{mx:0},dt)
+    }
+    if(!cutin)moveWave(dt,pl,en);
+    if(!cutin)moveWave(dt,en,pl);
     // push apart
     const md=(pl.d.bw*pl.d.s+en.d.bw*en.d.s)*.42,d=en.x-pl.x;
     if(Math.abs(d)<md&&Math.abs(pl.y-en.y)<200&&pl.st!=='ko'&&en.st!=='ko'){const ov=(md-Math.abs(d))/2*(d>=0?1:-1);pl.x=clamp(pl.x-ov,130,WW-130);en.x=clamp(en.x+ov,130,WW-130)}
-    weapons(dt,fxdt);
+    if(!cutin)weapons(dt,fxdt);
     if(phase==='ko'){const wn=pl.hp>0?pl:en;if(pt>1.8&&wn.st!=='win'&&wn.y>=0)setSt(wn,'win');
       if(pt>(pl.hp>0?en:pl).ruin.end+2.55){
       if(survival){if(pl.hp>0)score+=1000+Math.round(500*pl.hp/pl.d.hp);else recordRun()}
