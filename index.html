@@ -359,7 +359,7 @@ addEventListener('keydown',e=>{
  const k=KM[e.code];if(!k)return;e.preventDefault();initAudio();
  if(phase==='between'){
   if(e.repeat)return;
-  if(k==='left'||k==='right'){focusCard=(focusCard+(k==='left'?2:1))%3;snd('ui')}
+  if(k==='left'||k==='right'){focusCard=(focusCard+(k==='left'?offers.length-1:1))%offers.length;snd('ui')}
   if(k==='ok'||k==='special'||k==='jab')equip(focusCard);
   return
  }
@@ -752,6 +752,8 @@ traitCard('life',3,'REBOOT','REVIVE ONCE','EACH FIGHT','3c 66 c3 99 99 c3 66 3c'
 traitCard('heat',3,'TWIN CORE','FIRST SPECIAL','COSTS NO HEAT','42 66 77 ff ff 66 24 00');
 traitCard('time',3,'TIME LOCK','PERFECT BLOCK','2S FREEZE','7e 42 24 18 18 24 5a 7e');
 const has=key=>build[trait[key]]>0;
+const recovered=new Set();
+let choosingLoot=false;
 let build=perks.map(()=>0),offers=[],focusCard=0;
 function runStats(){
  const el=document.getElementById('runStats');
@@ -779,7 +781,7 @@ function rollEnemy(round){
  return enemyRoll={round,ids,levels}
 }
 const equipped=(f,key)=>f.mods[trait[key]]>0;
-function resetRun(){enemyRoll=null;build.fill(0);offers=[];focusCard=0;lastXP=0;unlocked=''}
+function resetRun(){recovered.clear();choosingLoot=false;enemyRoll=null;build.fill(0);offers=[];focusCard=0;lastXP=0;unlocked=''}
 function reward(){
  readXP();
  const win=pl.hp>0;
@@ -793,8 +795,14 @@ function xpLine(){
  const next=gates.findIndex(n=>n>xp);
  return '+'+lastXP+' XP   /   '+(!stored?'SESSION ONLY':unlocked?unlocked+' UNLOCKED':next<0?xp+' XP TOTAL':xp+' / '+gates[next]+' XP')
 }
+const canUpgrade=i=>i<7?(i!==4||build[i]<4):!build[i];
+function winDraft(){
+ offers=[...recovered].filter(canUpgrade);
+ focusCard=0;choosingLoot=offers.length>0;
+ if(!choosingLoot)deal()
+}
 function deal(){
- const pool=perks.map((v,i)=>i).filter(i=>i<7?(i!==4||build[i]<4):!build[i]);
+ const pool=perks.map((v,i)=>i).filter(canUpgrade);
  offers=[];focusCard=0;
  const weights=[52,30,14,4];
  // One premium roll per draft. The boss and the wave before it raise the floor.
@@ -845,18 +853,37 @@ function moveWave(dt,f,o){
 }
 function equip(i){
  if(paused||phase!=='between'||pt<.4||offers[i]===undefined)return;
- build[offers[i]]++;clearControls();snd('ui');offers=[];startFight(stage+1)
+ build[offers[i]]++;clearControls();snd('ui');offers=[];
+ if(choosingLoot){
+  choosingLoot=false;pt=0;deal();return
+ }
+ startFight(stage+1)
+}
+function draftSlot(i){
+ const n=offers.length;
+ if(n<=3)return {cx:480+298*(i-(n-1)/2),cy:297,w:280,h:256};
+ const line=Math.floor(i/2);
+ return {cx:i===n-1&&n%2?480:i%2?699:261,cy:297+(line-(Math.ceil(n/2)-1)/2)*108,w:420,h:96}
 }
 function draft(){
  const {scale,x,y}=rosterBox(),gold='#ffda65',cream='#fff0d6';
  panel(.82);g.setTransform(scale,0,0,scale,x,y);
  const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
- txt(survival?'WAVE CLEARED':'ROUND WON',480,49,52,cream);
- txt(xpLine(),480,102,32,gold);
- txt('CHOOSE ONE RUN UPGRADE',480,143,26,'#d7dcff');
+ txt(choosingLoot?'STOLEN GEAR':survival?'WAVE CLEARED':'ROUND WON',480,choosingLoot?34:49,52,choosingLoot?'#72faff':cream);
+ txt(xpLine(),480,choosingLoot?77:102,32,gold);
+ txt(choosingLoot?'KEEP ONE FOR THE REST OF THIS RUN':'CHOOSE ONE RUN UPGRADE',480,choosingLoot?112:143,26,'#d7dcff');
  if(survival)txt(score+' PTS',139,53,24,'#ffb4d2');
  offers.forEach((id,j)=>{
-  const [name,stat,bonus,,icon]=perks[id],cx=182+298*j,on=focusCard===j,tier=rarity[id],color=inks[tier];
+  const [name,stat,bonus,,icon]=perks[id],{cx,cy}=draftSlot(j),on=focusCard===j,tier=rarity[id],color=inks[tier];
+  if(offers.length>3){
+   if(on)box(cx-215,cy-53,430,106,cream);
+   box(cx-210,cy-48,420,96,color);box(cx-206,cy-44,412,88,'#10122b');
+   for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(icon[r][c]==='1')box(cx-192+c*7,cy-28+r*7,7,7,r<2?cream:color);
+   txt(name,cx-120,cy-26,26,cream,'left');
+   txt(tiers[tier],cx+196,cy-26,20,color,'right');
+   txt(stat,cx-120,cy+2,25,'#d7dcff','left');txt(bonus,cx-120,cy+28,25,color,'left');
+   return
+  }
   box(cx-140,175,285,256,'#080619');box(cx-140,169,280,255,color);
   box(cx-136,173,272,247,['#142529','#112443','#2e1947','#432039'][tier]);
   box(cx-136,173,272,37,color);
@@ -877,8 +904,9 @@ function draft(){
   txt(name,cx,309,35,cream);box(cx-114,330,228,2,color+'66');
   txt(stat,cx,355,26,'#f1edff');txt(bonus,cx,392,26,color)
  });
- txt('NEXT: '+shortName(rival(stage+1))+'  /  '+(survival?'25% HP + GEAR REPAIR':'FULL REPAIR'),480,455,26,cream);
- txt(touchMode?'TAP A CARD TO CONTINUE':'A / D TO CHOOSE    ENTER TO EQUIP',480,503,24,gold)
+ if(choosingLoot)txt('NEXT: CHOOSE YOUR REGULAR UPGRADE',480,476,24,'#72faff');
+ else txt('NEXT: '+shortName(rival(stage+1))+'  /  '+(survival?'25% HP + GEAR REPAIR':'FULL REPAIR'),480,455,26,cream);
+ txt(touchMode?'TAP A CARD TO CONTINUE':'A / D TO CHOOSE    ENTER TO EQUIP',480,choosingLoot?511:503,24,gold)
 }
 const arenas=['MOSCOW COURTYARD','SIBERIAN FOUNDRY','VLADIVOSTOK BAY','DISTRICT ZERO'];
 const tips=['JAB + JAB + HOOK  /  UPPERCUT',touchMode?'TAP EQUIP NEAR CYAN GEAR':'PRESS E NEAR CYAN GEAR','FOLLOW AN UPPERCUT WITH HEAT','JUMP OVER THE SHOCKWAVE'];
@@ -1063,6 +1091,8 @@ function fitModule(f,item){
  if(idx<0||findModule(f)!==item)return false;
  loot.splice(idx,1);
  const id=item.id,old=f.kit?.parts,owned=f.mods[id];
+ // Count each enemy module once, even if it breaks again or changes hands.
+ if(f.isP&&enemyRoll.levels[id])recovered.add(id);
  // Remove mounted hardware only. Debris flying elsewhere keeps its original pose.
  const mounts=[];
  f.m.root.traverse(m=>{if(m.gear||m.socket)mounts.push(m)});
@@ -2309,6 +2339,7 @@ function portrait(x,y,S,ci,flip){
 /* ---------- game state ---------- */
 var phase='title',pt=0,stage=1,pl=null,en=null,cutin=null,T=0;
 function startFight(i){
+ recovered.clear();choosingLoot=false;
  const hp=survival&&i>1?Math.min(pl.d.hp,pl.hp+Math.ceil(pl.d.hp*.25)):DEFS[selected].hp;
  if(i===1)score=0;
  notice=null;hitstop=0;shake=0;stage=i;loot.length=scrapParts.length=0;rollEnemy(i);blasts.length=0;paintDistrict();resetStreet();killF(pl);killF(en);
@@ -2765,7 +2796,10 @@ function rosterBox(){
 function rosterHit(e){
  const b=cv.getBoundingClientRect(),u=(e.clientX-b.left)/b.width,v=(e.clientY-b.top)/b.height,m=rosterBox();
  const x=((turned?v:u)*cv.width-m.x)/m.scale,y=((turned?1-u:v)*540-m.y)/m.scale;
- if(phase==='between')return y>=169&&y<=424?[182,480,778].findIndex(cx=>Math.abs(x-cx)<=140):-1;
+ if(phase==='between')return offers.findIndex((_,i)=>{
+  const {cx,cy,w,h}=draftSlot(i);
+  return Math.abs(x-cx)<=w/2&&Math.abs(y-cy)<=h/2
+ });
  if(y>=76&&y<=344&&x>=20&&x<940)return Math.floor((x-20)/230);
  if(y>=424&&y<526&&x>=470&&x<=935)return x<704?4:6;
  if(y>=424&&y<526&&x>=24&&x<=145)return 5;
@@ -2974,7 +3008,7 @@ function step(dt){if(paused)return;T+=dt;pt+=dt;
     if(phase==='ko'){const wn=pl.hp>0?pl:en;if(pt>1.8&&wn.st!=='win'&&wn.y>=0)setSt(wn,'win');
       if(pt>(pl.hp>0?en:pl).ruin.end+2.55){
       if(survival){if(pl.hp>0)score+=1000+Math.round(500*pl.hp/pl.d.hp);else recordRun()}
-      phase=pl.hp>0?(!survival&&stage===4?'victory':'between'):'lose';pt=0;if(phase==='between')deal();}}
+      phase=pl.hp>0?(!survival&&stage===4?'victory':'between'):'lose';pt=0;if(phase==='between')winDraft();}}
     delete pressed.grab;delete pressed.jump;delete pressed.jab;delete pressed.heavy;delete pressed.special;
   }
   if(cutin){for(const k in pressed)delete pressed[k]}
