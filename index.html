@@ -4562,45 +4562,14 @@ function continueRun(){
 }
 function rememberStreet(){
  if(lesson)return;
- const m=districtMemory||{veterans:[],damage:0};
+ const m=districtMemory||{veterans:[]};
  if(city&&!daily){
   if(pl.hp<=0)m.grudge={id:city.foe};
   else if(en.rivalScar){if(m.grudge?.id===city.foe)delete m.grudge;city.grudge=null}
  }
  for(const [id,n] of fighterStops.entries())if(hasStop(n)&&!m.veterans.includes(id))m.veterans.push(id);
- m.damage=Math.min(48,m.damage+1+Math.min(4,brokenLights.size)+Math.min(3,logbook.cars));
- m.stamp=Date.now();m.seed=stage*137+logbook.glass;m.rubble=logbook.blocks;m.bus=m.bus||logbook.cars>0||cars.some(v=>v.bus&&(v.flat||v.spent||v.flying));
+ m.stamp=Date.now();
  districtMemory=m;try{localStorage.setItem(memoryKey,JSON.stringify(m))}catch{}
-}
-function memoryArt(x,y,s){
- const m=districtMemory;if(!m)return;
- g.save();g.translate(x,y);g.scale(s,s);
- const r=rng(m.seed),depth=clamp((Date.now()-m.stamp)/3600000,0,1);
- const steel='#141329',rust='#a64958',snow='#ccd9fa';
- for(let k=0;k<Math.min(16,m.damage);k++){
-  const wx=[272,293,335][Math.floor(r()*3)],wy=80+Math.floor(r()*5)*18;
-  px(wx,wy,11,8,'#0e0e22');px(wx+2,wy,2,2,'#8485ad');px(wx+8,wy+5,2,3,'#696987');px(wx-1,wy+8,13,1+2*depth,snow)
- }
- if(m.damage>2){
-  px(369,206,4,19,steel);for(let i=0;i<20;i++)px(369-i,206-i,4,3,steel);
-  px(342,184,12,5,steel);px(342,183,12,1+depth*2,snow);px(344,189,7,2,Math.sin(T*16)>.95?'#ffcd79':'#49405b')
- }
- // Maintenance crane, with a swaying load.
- for(let j=0;j<25;j++){
-  px(233,66+j*6,7,6,steel);px(234+j%2*3,67+j*6,2,4,rust)
- }
- px(193,62,113,6,steel);px(195,61,110,1,snow);px(224,55,17,13,steel);px(226,57,9,5,'#ffb96a');
- for(let i=0;i<60;i++)px(239+i,47+Math.floor(i*.25),2,1,steel);
- px(237,46,2,19,steel);px(237,44,2,2,Math.sin(T*3)>0?'#ff466e':rust);
- const load=287+Math.round(Math.sin(T)*2);
- for(let j=0;j<30;j++)px(287+(load-287)*j/30,68+j,1,1,steel);
- px(load-9,98,19,7,steel);px(load-9,98,19,1,snow);
- for(let j=0;j<8+m.damage;j++){
-  const a=214+Math.floor(r()*250),b=188+Math.floor(r()*22),w=3+Math.floor(r()*10);
-  px(a,b,w,5,steel);px(a,b,w,1+depth*3,'#9b9aba')
- }
- if(m.bus){px(302,187,50,16,rust);px(302,185,50,2+depth*3,snow);for(let i=0;i<7;i++)px(305+i*6,190,5,6,steel);for(const d of [307,339])px(d,201,7,5,steel)}
- g.restore()
 }
 const specialPaint=[6,5,9];
 function paintChoices(){return [...milestones.flatMap((v,i)=>xp>=v?[i]:[]),...specialPaint.flatMap((id,i)=>records.medals.includes(id)?[i+4]:[])]}
@@ -5748,7 +5717,7 @@ function drawMobileMenu(){
  const scale=Math.min(2.36,Math.max(2,width/480)),sw=Math.ceil(480*scale),sh=Math.ceil(270*scale);
  const dx=width>=sw?width-sw:Math.round((width-sw)*.58);
  if(dx>0)g.drawImage(art,0,0,100,270,0,0,dx,sh);
- g.drawImage(art,dx,0,sw,sh);memoryArt(dx,0,scale);
+ g.drawImage(art,dx,0,sw,sh);
  const veil=g.createLinearGradient(x,0,x+bw*1.35,0);
  veil.addColorStop(0,'#09051bc7');veil.addColorStop(.68,'#0e082383');veil.addColorStop(1,'#0e082300');
  g.fillStyle=veil;g.fillRect(0,0,width,H);
@@ -5764,7 +5733,7 @@ function drawMobileMenu(){
 cv.addEventListener('pointermove',e=>{if(!showing()&&phase==='title'&&hoverIndex(e)>=0)choice=hoverIndex(e)});
 function menu(){
  if(touchMode)return drawMobileMenu();
- g.imageSmoothingEnabled=false;g.drawImage(art,0,-24,W,H);memoryArt(0,-24,2);
+ g.imageSmoothingEnabled=false;g.drawImage(art,0,-24,W,H);
  const rand=rng(347);
  for(let i=0;i<565;i++){
  const d=rand(),y=(rand()*278+T*(9+22*d))%278,x=(rand()*500+500-T*(3+d*4)%500+Math.sin(T*1.1+i)*4)%500-8;
