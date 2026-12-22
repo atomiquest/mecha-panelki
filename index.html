@@ -1280,7 +1280,8 @@ let turnAlpha=.22;function render3D(dt){
  camX=lerp(camX,mid,1-Math.exp(-dt*(push?9:6.8)));
  const salute=phase==='ko'?curve((pt-1.6)/.65):0,winner=pl.hp>0?pl:en;
  const heli=flyby();
- const liftSpace=pl.cargo?.heli?Math.max(500,(pl.d.bh+349)*pl.d.s)-pl.y:en.cargo?Math.max(540,(en.d.bh+373)*en.d.s):pl.cargo?Math.max(540,(pl.d.bh+373)*pl.d.s):cars.some(c=>c.missile)?535:0;
+ const carrier=pl.cargo?.heli?pl:en.cargo?.heli?en:null;
+ const liftSpace=carrier?Math.max(500,(carrier.d.bh+349)*carrier.d.s)-carrier.y:en.cargo?Math.max(540,(en.d.bh+373)*en.d.s):pl.cargo?Math.max(540,(pl.d.bh+373)*pl.d.s):cars.some(c=>c.missile)?535:0;
  const airSpace=heli? (heli.alt+57)*curve((viewW/2+135-Math.abs(heli.x-camX)*zoom)/119):0;
  let target=Math.min(.478,445/(sep+285),178/Math.max(airSpace,liftSpace,Math.max(410-pl.y,playerCeiling()+10),(en.d.bh+roofClearance(en.d))*en.d.s-en.y+10,(winner.d.bh+328)*winner.d.s*salute));
  if(edge){
@@ -1668,7 +1669,10 @@ function flyby(){
  const pass=Math.floor(t/19),u=(t%19)/12,dir=pass%2?1:-1;
  const lane=flightLeg?.pass===pass?flightLeg:{pass,center:(pl.x+en.x)/2,span:Math.max(950,Math.abs(pl.x-en.x)/2+410)};
  const x=lane.center+dir*(2*u-1)*lane.span;
- const alt=(pl.d.bh+179)*pl.d.s+155+8*Math.sin(t*2.35);
+ // Follow the local roofline on approach. Preserve the player's jump height
+ // when both panelki are underneath the same aircraft.
+ const nearEnemy=curve((430-Math.abs(x-en.x))/310)*curve((Math.abs(x-pl.x)-110)/210);
+ const alt=lerp((pl.d.bh+179)*pl.d.s,(en.d.bh+179)*en.d.s,nearEnemy)+155+8*Math.sin(t*2.35);
  return {x,alt,dir,t,lane}
 }
 function airReach(f,h){
@@ -1697,6 +1701,10 @@ function drawFlyby(h){
 }
 function catchHeli(f,h){
  airClaimed=true;f.grabUntil=0;
+ if(!f.isP){
+  // Give the player time to read the incoming warning and block or interrupt.
+  f.releaseWait=.58;f.throwCd=15;f.aiCd=.7;f.consideredLift=true
+ }
  const v={heli:true,prop:3,bus:false,dir:h.dir,x:h.x,z:105,hop:h.alt-35,alt:h.alt,halfW:74,halfH:35,
   angle:-.05,fromY:h.alt-35,wind:h.t,spin:0,vy:0,vx:0,m:rotorcraft||(rotorcraft=helicopterMesh())};
  const vx=f.vx;
@@ -3222,6 +3230,21 @@ function eta(v){
  const f=v.target;
  return ((f.x-v.x)*v.dir-f.d.bw*.40*f.d.s-v.halfW*.6)/Math.max(1,Math.abs(v.vx))
 }
+// One decision per fight, on a pass the rival can intercept without chasing.
+// The initial delay on street pickups doesn't apply to the first flyby.
+function airTactics(f,o,d){
+ if(f.airTried||d<185||f.aiBlock>0||f.y<0||o.cargo||f.cargo||
+    (f.releaseWait!=null&&f.throwCd>0))return;
+ const h=flyby();
+ if(!h||cutin)return;
+ const ahead=(f.x-h.x)*h.dir;
+ if(ahead>108||ahead< -24||cars.some(v=>v.missile))return;
+ if(o.st==='jump'&&airReach(o,h))return;
+ f.airTried=true;
+ if(R()>=.20)return;
+ f.airPass=h.lane.pass;
+ return {mx:0,jump:true}
+}
 function throwTactics(f,o,d,dir,dt){
  f.throwCd=Math.max(0,(f.throwCd??(f.mods[5]||equipped(f,'magnet')||equipped(f,'scrap')?1.1:8))-dt);
  if(f.st==='lift'||f.st==='cast')return {mx:0};
@@ -3569,7 +3592,7 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py){const blocked=o.st==='block'&&
   }
 }
 function upd(f,o,c,dt){const style=f.core?.visible?{jab:9,hook:17,tempo:1.19}:styleOf(f);f.t+=dt;if(f.t>f.chainUntil)f.combo=0;f.tt+=dt*(['jab','heavy'].includes(f.st)?style.tempo:1);if(f.flashT>0)f.flashT-=dt;
-  if(f.isP&&!lesson&&!f.cargo){
+  if(!lesson&&!f.cargo){
    // Buffer a slightly early tap, including Jump + Lift on the same tick.
    if(c.grab&&(f.st==='jump'||c.jump&&['idle','walk'].includes(f.st))&&airReach(f,flyby())){
     f.grabUntil=f.t+.18;c.grab=false
@@ -3688,6 +3711,15 @@ function ai(f,o,dt){const c={mx:0},A=f.d.ai,d=Math.abs(o.x-f.x),dir=Math.sign(o.
   const guard=clamp(A.block+[-.16,0,.13][rank]+(persona===2?.07:0),.04,.8);
   // Choose actions that use the installed hardware.
   const jets=equipped(f,'jump'),dive=equipped(f,'dive'),free=f.st==='idle'||f.st==='walk';
+  if(f.airPass!=null){
+   const h=f.st==='jump'&&flyby();
+   if(h&&h.lane.pass===f.airPass)return {mx:0,grab:f.tt>=.265&&canSnatch(f,h)};
+   f.airPass=null
+  }
+  if(free){
+   const intercept=airTactics(f,o,d);
+   if(intercept)return intercept
+  }
   if(f.st==='jump'){
    if(dive&&f.y<-74&&d<255&&f.tt>.21)return {mx:dir,heavy:true};
    if(jets&&!f.airJump&&f.vy>-120&&d>205)return {mx:dir,jump:true};
@@ -4358,8 +4390,8 @@ function cityScreen(){
   if(options[i].entry!=null){
    const d=DEFS[options[i].entry];
    title=(single?'Fight ':name==='INDUSTRIAL'?'Elite ':name==='RIVAL'?'Rival ':'')+shortName(d);
-   desc=homeStreets[options[i].entry][0]+'  /  '+originOf(d);detail=d.secret&&!fighterReady(options[i].entry)?'Win to unlock   ·   60 scrap':'+'+routeCopy(note)
-  }else if(single&&city.stop%4===0)detail=originOf(DEFS[4+city.stop/4])+(fighterReady(4+city.stop/4)?'':'   ·   Win to unlock');
+   desc=homeLabel(options[i].entry);detail=d.secret&&!fighterReady(options[i].entry)?'Win to unlock   ·   60 scrap':'+'+routeCopy(note)
+  }else if(single&&city.stop%4===0)detail=homeLabel(4+city.stop/4)+(fighterReady(4+city.stop/4)?'':'   ·   Win to unlock');
   if(name==='LEAVE'||name==='BACK'){detail=''}
   if(canCycle)detail='';
   const top=337;
@@ -4695,7 +4727,7 @@ function playTape(){
 
 // Winter broadcast, district records and contraband
 // One winter night the apartment blocks started walking.
-// Origins describe design influences. No fighter reproduces a real building.
+// The roster uses period locations. No fighter reproduces a real building.
 const housing=[
  ['USSR','Factory panels, nine floors and a very stubborn lift.'],
  ['East Germany','WBS 70 slabs with deep, boxy balconies and tiled bands.'],
@@ -4709,10 +4741,11 @@ const housing=[
  ['Romania','Two-tone concrete panels form a marching chevron.'],
  ['Mongolia','Windbreaks flank a gable with coloured knotwork.'],
  ['Bulgaria','Enclosed balconies form a wall of green glass.'],
- ['Lithuania','Staggered precast balconies cast deep, even shadows.'],
- ['Ukraine','A bright mosaic runs down a tiled end wall.']
+ ['USSR','Staggered precast balconies cast deep, even shadows.'],
+ ['USSR','A bright mosaic runs down a tiled end wall.']
 ];
 function originOf(d){return housing[frameId(d)]?.[0]||''}
+function homeLabel(id){return homeStreets[id][0]+', '+originOf(DEFS[id])}
 const stories=[
  ['VITYA / ESTATE WELDER','Vitya went downstairs to check the boiler.','The basement was three streets away.','Vitya gets his block back to its yard.','He welds the slippers to the floor.'],
  ['OTTO / TRAM MECHANIC','Otto saw his building overtake a tram.','He climbed aboard at the next stop.','Otto marks a new stop on the map.','Tomorrow, the tram can take the day off.'],
@@ -5198,7 +5231,7 @@ function openAux(which){
   line('These fictional panelki are inspired by local housing.');
   DEFS.forEach((d,i)=>{
    if(!fighterReady(i))return;
-   pair(shortName(d)+' · '+originOf(d),housing[i][1],true)
+   pair(shortName(d)+' · '+homeLabel(i),housing[i][1],true)
   })
  }else{
   const vehicles=hasStop(2)||!!lesson;
@@ -6200,7 +6233,7 @@ const homeStreets=[
  ['Ulaanbaatar','Bayangol','#454265','#60577d','#486087',135],
  ['Sofia','Mladost','#364956','#52666d','#437576',130],
  ['Vilnius','Lazdynai','#504563','#725b7e','#956452',142],
- ['Kyiv','Left Bank','#39416a','#60618e','#477b9a',135]
+ ['Kiev','Left Bank','#39416a','#60618e','#477b9a',135]
 ];
 function wetVenue(){return venue===6||venue===8}
 function localSky(){return (wetVenue()?['Drizzle','Downpour','Rain','Thunder']:climates)[city?.sky||0]}
@@ -7438,7 +7471,7 @@ function roster(){
    px(lx,342,15,12,c);px(lx+2,334,11,8,c);px(lx+5,337,5,5,'#141128')
   }
   word(name,cx+(ready?0:12),344,size,c,slot-14);
-  uiText(originOf(DEFS[i]),cx,375,21,on?'#ffebad':ready?'#d8e5f5':'#bcb6d2','center',slot-10,500);
+  uiText(homeLabel(i),cx,375,21,on?'#ffebad':ready?'#d8e5f5':'#bcb6d2','center',slot-10,500);
   if(on)px(cx-46,391,92,4,gold)
  }
  px(l,397,r-l,145+y/scale,'#141128');px(l,397,r-l,2,'#393456');
@@ -7798,7 +7831,7 @@ function roundIntro(){
  g.save();uiTransform(1,0,0,sy,0,top);
  panel(.52);
  const headerWidth=Math.max(250,span-2*(menuBtn.offsetWidth+25)*w/cv.clientWidth);
- const place=homeStreets[venue].slice(0,2).join('   /   ');
+ const place=homeStreets[venue][1];
  const match=en.rivalScar?'Rematch':city&&rivalIndex[pilot]===en.d.boss?'Rival':en.d.boss?'Boss':city?(city.elite?'Elite ':'Stop ')+stage:(survival?'Wave ':'Round ')+stage;
  const scene=match+'   ·   '+place+(city?'   ·   '+fightName(localSky()):'');
  px(0,0,w,88,'#110f25c9');
@@ -7814,7 +7847,8 @@ function roundIntro(){
  for(const side of [-1,1]){
   const d=side<0?pl.d:en.d,id=side<0?playerPilot():d.pilot;
   const x=cx+side*(gap-(1-k)*Math.min(54,span*.05)),limit=Math.min(382,span*.37);
-  const title=side>0&&(d.secret||d.boss)?originOf(d):fightName(PIL[id].nm)+'   ·   '+originOf(d);
+  const home=homeLabel(frameId(d));
+  const title=side>0&&(d.secret||d.boss)?home:fightName(PIL[id].nm)+'  ·  '+home;
   portrait(x-size/2,226-size/2,size,id,side>0);
   uiText(title,x,110,24,side>0?'#ffc9df':'#bde8ff','center',limit);
   word(shortName(d),x,355,4,cream,limit)
