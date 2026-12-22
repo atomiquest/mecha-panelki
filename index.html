@@ -792,6 +792,37 @@ function filmFinish(){
 const sxWorld=x=>shot?.view?shot.view.point(x)[0]:origin+(x-camX)*zoom;
 const byte=n=>n<0?0:n>255?255:n|0;
 const color32=(r,g,b)=>0xff000000|(byte(b)<<16)|(byte(g)<<8)|byte(r);
+// Each FGlass pane has four private vertices. Its atlas UV identifies the
+// apartment, so derive a second, local UV for the animated fire inside it.
+function paneCoords(geo){
+ const p=geo.attributes.position.array,n=geo.attributes.normal.array,uv=new Float32Array(p.length);
+ for(let a=0;a<p.length;a+=12){
+  const axis=Math.abs(n[a])>.5?2:0;
+  let left=Infinity,low=Infinity,right=-Infinity,high=-Infinity;
+  for(let i=a;i<a+12;i+=3){
+   left=Math.min(left,p[i+axis]);right=Math.max(right,p[i+axis]);
+   low=Math.min(low,p[i+1]);high=Math.max(high,p[i+1])
+  }
+  for(let i=a;i<a+12;i+=3){
+   uv[i]=(p[i+axis]-left)/(right-left||1);
+   uv[i+1]=(p[i+1]-low)/(high-low||1)
+  }
+ }
+ return uv
+}
+// Warm sill, irregular tongues and a dark lintel. No screen-space fire pass.
+const paneFire=Array.from({length:16},(_,frame)=>{
+ const tile=new Uint32Array(36),a=Math.PI*frame/8;
+ for(let x=0;x<6;x++){
+  const peak=3.37+1.25*Math.sin(a+x*1.7)+.8*Math.sin(2*a-x*1.3)+.45*Math.sin(x*.65);
+  for(let y=0;y<6;y++){
+   const h=peak-y;
+   tile[6*y+x]=h>2.9?color32(255,230,141):h>1.4?color32(255,167,61):
+     h>.3?color32(255,96,39):h>-.8?color32(165,54,41):color32(69,29,44)
+  }
+ }
+ return tile
+});
 function kindCheck(geo,f){return geo===KIT['torso'+DEFS.indexOf(f.d)].find(u=>u.m==='Concrete').g}
 function meshPixels(root,f){
  return projectKit(root,f,{origin,zoom,camX,groundY,viewW,rgb,depth,auraMask,height:270,lens:shot?filmLens(f):null})
@@ -811,6 +842,7 @@ function projectKit(root,f,{origin,zoom,camX,groundY,viewW,rgb,depth,auraMask,he
  if(!m.isMesh)return;
  const geo=m.geometry,E=m.matrixWorld.elements,attrs=geo.attributes,pos=attrs.position.array,N=attrs.normal.array,C=attrs.color.array,idx=geo.index.array;
  const damaged=f&&f.hp<(f.limit||f.d.hp)&&kindCheck(geo,f);const out=geo.proj||(geo.proj=new Float32Array(pos.length)),kind=geo.kind,glass=kind==='FGlass',eye=kind==='Visor',bright=kind==='Glow'||eye;
+ const fireCoords=glass&&f?.hasFire&&!f.ruin?(geo.paneUV??=paneCoords(geo)):null;
  const mat=m.material.color,normal=nm.getNormalMatrix(m.matrixWorld).elements;
  if(lens){
   // Perspective projection from the rotated view basis, with a matching depth buffer.
@@ -838,11 +870,13 @@ function projectKit(root,f,{origin,zoom,camX,groundY,viewW,rgb,depth,auraMask,he
  if(root.scale.x<0?det<=.001:det>=-.001)continue;
  let x0=Math.max(0,Math.ceil(Math.min(X,bx,cx))),x1=Math.min(viewW-1,Math.floor(Math.max(X,bx,cx))),y0=Math.max(0,Math.ceil(Math.min(Y,by,cy))),y1=Math.min(height-1,Math.floor(Math.max(Y,by,cy)));
  if(x0>x1||y0>y1)continue;
- let col;
+ let col,flame=null;
  if(glass){
  const uv=attrs.uv.array,k=idx[j]*2,w=f.wtex.cv.width,h=f.d.rows;
  const ix=clamp(Math.floor(uv[k]*w),0,w-1),iy=clamp(Math.floor((1-uv[k+1])*h),0,h-1);
- col=f.pixels[iy*w+ix];
+ const cell=iy*w+ix;
+ col=f.pixels[cell];
+ if(fireCoords&&f.burning[cell])flame=paneFire[(Math.floor(T*12)+cell*7)&15];
  if(f.ruin&&f.ruin.base&&iy===h-1-f.ruin.split&&(pt-f.ruin.first)%f.ruin.interval>f.ruin.interval*.57)col=0xff87d5ff
  }else if(eye)col=f.isP?0xfffcffff:0xff9fcdff;
  else if(m.emit)col=m.emit;
@@ -865,6 +899,13 @@ function projectKit(root,f,{origin,zoom,camX,groundY,viewW,rgb,depth,auraMask,he
  if(u<-.00001||v<-.00001||u+v>1.00001)continue;
  const n=y*viewW+x,d=z+u*zb+v*zc;if(d>=depth[n]){depth[n]=d;
  let pixel=col;
+ if(flame){
+  // Sample only after the pane passes the same depth test as fists and gear.
+  const a=fireCoords[i],h=fireCoords[i+1];
+  const fx=clamp(Math.floor(6*(a+u*(fireCoords[b]-a)+v*(fireCoords[c]-a))),0,5);
+  const fy=clamp(Math.floor(6*(h+u*(fireCoords[b+1]-h)+v*(fireCoords[c+1]-h))),0,5);
+  pixel=flame[fy*6+fx]
+ }
  if(damaged){
  const lx=Math.floor(110+pos[i]+u*(pos[b]-pos[i])+v*(pos[c]-pos[i])),ly=Math.floor(pos[i+1]+u*(pos[b+1]-pos[i+1])+v*(pos[c+1]-pos[i+1]));
  const mark=f.scar[ly*220+lx];if(mark)pixel=mark===1?0xff241326:0xff726483
@@ -1063,10 +1104,10 @@ function aimPunch(body,move,v,q,back){
  q.slerp(plane.premultiply(waist[1].clone().invert()),move.hit);
  return elbow
 }
-function playBody(f){
+function playBody(f,previewTarget=null){
  let state=f.st;
  const followThrough=phase==='ko'&&pt<.8&&!f.ruin&&(state==='jab'||state==='heavy');
- if((phase!=='fight'&&!followThrough)||!(Object.hasOwn(bodyClips,state))||f.ruin||f.cargo){
+ if((!previewTarget&&phase!=='fight'&&!followThrough)||!(Object.hasOwn(bodyClips,state))||f.ruin||f.cargo){
   if(f.body){for(const [fixed,moving] of f.body.hands){fixed.visible=true;moving.visible=false}f.body.name=null}
   return
  }
@@ -1094,7 +1135,7 @@ function playBody(f){
  const buf=bodyClips[state],end=buf.length/bodyStep-1;
  frame=clamp(frame,0,end);
  const base=Math.min(Math.floor(frame),end-1),t=frame-base,r=new THREE.Quaternion();
- const hook=state==='heavy',jab=state==='jab',other=f===pl?en:pl;
+ const hook=state==='heavy',jab=state==='jab',other=previewTarget||(f===pl?en:pl);
  const swing=hook||jab?punchFrame(f,other,hook):null;
  const impact=swing?.hit||0;
  const mirror=swing&&!swing.both&&swing.back!==hook;
@@ -1364,11 +1405,11 @@ function carMesh(c){
 // Stream a small stretch of road. Remember cleared spaces when turning around.
 const parkedBlocks=new Set(),clearedSpaces=new Set();
 let roadCenter=0,clearedAutos=0;
-// Leave an open space in the rotation. The courtyard play set stays behind the kerb.
+// Keep the unused spaces empty so vehicle placement stays consistent across runs.
 const roadside=[null,
  {name:'POLE',halfW:56,halfH:11,damage:18},
  {name:'GARAGE',halfW:54,halfH:31,damage:37},
- {name:'BALCONY',halfW:51,halfH:19,damage:29}];
+ null];
 function parkBlock(id){
  if(parkedBlocks.has(id))return;
  parkedBlocks.add(id);
@@ -1515,7 +1556,8 @@ function battleWear(f,at,box,dm){
  if(!f.isP&&phase==='fight'&&f.st==='heavy'&&f.tt<.33){
   const [x,y]=at(0,f.d.bh*.8);
   const a=Math.round(x+f.face*f.d.bw*zoom*.68);
-  box(a-5,y-10,11,21,'#33162c');box(a-4,y-9,9,19,'#ea403f');box(a-1,y-7,3,9,'#fff5b4');box(a-1,y+4,3,3,'#fff5b4')
+  const cue=(x,y,w,h,c)=>{bg.fillStyle=c;bg.fillRect(x,y,w,h)};
+  cue(a-5,y-10,11,21,'#33162c');cue(a-4,y-9,9,19,'#ea403f');cue(a-1,y-7,3,9,'#fff5b4');cue(a-1,y+4,3,3,'#fff5b4')
  }
 }
 let particleSlot=0;
@@ -2212,8 +2254,20 @@ function buildF(f){const d=f.d,c=d.c,r=rng(d.bw*7+d.bh),TW=d.cols+3;
   f.m={root,tilt,hip,torso,aF:arm(58),aB:arm(-58),lF:leg(28),lB:leg(-28)};
   const sh=new THREE.Mesh(new THREE.CircleGeometry(1,14),bas('#05030c',{transparent:true,opacity:.45,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=1.5;scene.add(sh);f.m.shadow=sh;if(!f.inLineup){if(d.pilot===5)ministry(f);oddShell(f);rigArt(f);attachEquipment(f)}
   f.ry=f.face>0?0:Math.PI;f.dmB=-1;f.wT=0;scene.add(root);syncF(f)}
-function drawWins(f){const d=f.d,c=d.c,x=f.wtex.cv.getContext('2d'),dm=1-f.hp/(f.limit||d.hp),px=(wn,j,i)=>{const br=!f.ruin&&dm>wn.thr;x.fillStyle=wn.broken?'#080717':br?(wn.fire&&R()<.65?(R()<.5?'#ff5a1f':'#ffb02a'):'#05060c'):(wn.lit?(wn.warm?c.lit:'#ffd98a'):c.win);x.fillRect(j,i,1,1)};
-  for(let i=0;i<d.rows;i++){for(let j=0;j<d.cols;j++)px(f.wins[i*d.cols+j],j,i);for(let k=0;k<3;k++)px(f.sw[i*3+k],d.cols+k,i)}f.pixels=new Uint32Array(x.getImageData(0,0,d.cols+3,d.rows).data.buffer);f.wtex.needsUpdate=true}
+function drawWins(f){
+ const d=f.d,c=d.c,w=d.cols+3,x=f.wtex.cv.getContext('2d'),dm=1-f.hp/(f.limit||d.hp);
+ f.hasFire=false;f.burning??=new Uint8Array(w*d.rows);
+ for(let i=0;i<d.rows;i++)for(let j=0;j<w;j++){
+  const wn=j<d.cols?f.wins[i*d.cols+j]:f.sw[i*3+j-d.cols];
+  const damaged=!f.ruin&&dm>wn.thr;
+  const burning=damaged&&!wn.broken&&wn.fire;
+  f.burning[i*w+j]=+burning;
+  if(burning)f.hasFire=true;
+  x.fillStyle=wn.broken?'#080717':damaged?'#05060c':wn.lit?(wn.warm?c.lit:'#ffd98a'):c.win;
+  x.fillRect(j,i,1,1)
+ }
+ f.pixels=new Uint32Array(x.getImageData(0,0,w,d.rows).data.buffer);f.wtex.needsUpdate=true
+}
 function killF(f){if(!f||!f.m)return;scene.remove(f.m.root);scene.remove(f.m.shadow);f.extras?.forEach(q=>q.dispose());f.wtex.dispose();f.own.forEach(m=>m.dispose())}
 function syncF(f){const p=f.pose,d=f.d,m=f.m,fy=(a,b)=>Math.cos(a)*LEG+Math.cos(a+b)*LEG,hipH=Math.max(fy(p[5],p[6]),fy(p[7],p[8]))+23.5;
   m.root.position.set(f.x,-f.y,0);f.ry=lerp(f.ry,f.face>0?0:Math.PI,turnAlpha);m.root.rotation.y=f.ry;m.tilt.rotation.z=-f.fall;m.hip.position.y=hipH;m.torso.rotation.z=-p[0];
@@ -3322,6 +3376,11 @@ function routeHit(e){
  if(y<337||y>477)return -1;
  return options.findIndex((_,i)=>Math.abs(x-routeSlot(i).cx)<=routeSlot(i).w/2)
 }
+cv.addEventListener('pointermove',e=>{
+ if(phase!=='route'||page!=='DISPATCH'||paused||showing()||hub||e.pointerType!=='mouse'||e.buttons)return;
+ const i=routeHit(e);
+ if(i>=0)cursor=i
+});
 function routePick(i){
  if(paused||pt<.19||!options[i]||phase!=='route')return;
  if(city.stop%4===2&&city.branch==null){city.branch=i;city.history[city.stop-1]=i}
@@ -3427,6 +3486,141 @@ function routeHeading(){
  };
  return custom[city.sub]||routeCopy(city.sub)
 }
+// Dispatch uses one detached fighter. Previewing a kit never equips it for the run.
+function applyPaint(f){
+ if(paint){f.base.set(dyes[paint]);paintTrim(f)}
+}
+const dispatchPreview=(()=>{
+ const w=256,h=128,tile=document.createElement('canvas');
+ tile.width=w;tile.height=h;
+ const pen=tile.getContext('2d'),img=pen.createImageData(w,h),pixels=new Uint32Array(img.data.buffer);
+ const view={origin:w/2,groundY:115,camX:0,zoom:.3,viewW:w,height:h,rgb:pixels,depth:new Float32Array(w*h)};
+ const dummy={d:DEFS[0],x:268,y:0};
+ let actor=null,key='',since=0,stamp=-1,mode=-1;
+ function clear(){
+  if(!actor)return;
+  killF(actor);actor.m.shadow.geometry.dispose();actor.m.shadow.material.dispose();
+  actor=null;mode=-1;key=''
+ }
+ function prepare(){
+  const id=[selected,paint,starter].join('/');
+  if(key!==id){
+   clear();key=id;
+   actor=mkF0(DEFS[selected],0,1,true);
+   if(starter)actor.mods[starters[starter]]=1;
+   buildF(actor);
+   scene.remove(actor.m.root,actor.m.shadow);
+   applyPaint(actor);
+   actor.en=25*actor.mods[4];
+  }
+  if(mode!==cursor){
+   mode=cursor;since=T;stamp=-1;
+   if(actor.body)actor.body.name=null
+  }
+  return actor
+ }
+ // A compact takeoff and a second thrust, with the same jump speeds and gravity as combat.
+ function lift(f,t){
+  const u=(t%2.85-.24)*.73,again=.49,v=u-again;
+  if(u<0)return;
+  const arc=(speed,s)=>s*(speed-1350*s);
+  const height=v<0?arc(930,u):arc(930,again)+arc(810,v);
+  if(height<=0)return;
+  f.st='jump';f.airJump=v>=0;
+  f.vy=v<0?2700*u-930:2700*v-810;
+  f.y=-height*.73
+ }
+ function punch(f,t){
+  const s=(t%2.55-.24)*.68;
+  if(s<0||s>.99)return;
+  const hook=s>.33;
+  f.st=hook?'heavy':'jab';f.tt=hook?s-.33:s;
+  const step=punchSpec(f,hook).step;
+  f.x=step*curve((f.tt-(hook?.22:0))/(hook?.17:.11))*(1-curve((f.tt-(hook?.42:.15))/(hook?.24:.18)))
+ }
+ function spark(f){
+  const hook=f.st==='heavy';
+  if(!hook&&f.st!=='jab')return;
+  const age=f.tt-(hook?.33:.08);
+  if(age<0||age>.087)return;
+  const {back}=punchFrame(f,dummy,hook);
+  const el=back?f.m.aB.el:f.m.aF.el;
+  const p=new THREE.Vector3(0,-114,0).applyMatrix4(el.matrixWorld);
+  const x=view.origin+p.x*view.zoom,y=view.groundY-(p.y-.135*p.z)*view.zoom;
+  for(let i=0;i<8;i++){
+   const a=i*.83,d=3+age*(94+i*11);
+   pen.fillStyle=i%3?'#ffc475':'#fff3c9';
+   pen.fillRect(Math.round(x+d*Math.cos(a)),Math.round(y+d*Math.sin(a)),age<.05?3:2,2)
+  }
+ }
+ function frame(f,t,kit){
+  const mark=Math.floor(T*(economy?16:30));
+  if(stamp===mark)return;
+  stamp=mark;
+  f.st='idle';f.x=f.y=f.vy=f.charge=f.tt=0;f.t=T;f.airJump=false;
+  if(kit===trait.jump)lift(f,t);
+  if(kit===0)punch(f,t);
+  syncF(f);animateEquipment(f);
+  if(kit===trait.jump)for(const plume of f.kit.jets)plume.visible=f.airJump;
+  f.m.root.rotation.y=kit===0?-.3:kit===trait.jump?-.22:-.38+.27*Math.sin(T*1.35);
+  entrances.playBody(f,dummy);
+  // Leave clearance for the tower antenna and the optional rooftop boosters.
+  const roof=(f.d.bh+(selected===3?246:211)+(equippedRig(4,1)?22:0))*f.d.s;
+  view.zoom=Math.min(.403,105/(roof+(kit===trait.jump?194:0)));
+  view.origin=kit===0?112:126;
+  pixels.fill(0);view.depth.fill(-1e6);
+  const eyes=projectKit(f.m.root,f,view);
+  entrances.releaseBody(f);
+  for(let n=w;n<pixels.length-w;n++){
+   const c=pixels[n];
+   if(c)pixels[n]=color32((c&255)*1.12+5,((c>>8)&255)*1.09+3,((c>>16)&255)*1.07+3);
+   else if(view.depth[n-1]>-1e5||view.depth[n+1]>-1e5||view.depth[n-w]>-1e5||view.depth[n+w]>-1e5)pixels[n]=0xff291123
+  }
+  pen.putImageData(img,0,0);
+  for(const [x,y] of eyes){
+   const glow=pen.createRadialGradient(x,y,0,x,y,8);
+   glow.addColorStop(0,'#62fdff9e');glow.addColorStop(1,'#3294ce00');
+   pen.fillStyle=glow;pen.fillRect(x-9,y-9,18,18)
+  }
+  if(kit===0)spark(f)
+ }
+ function draw(){
+  if(cursor===0){
+   mode=0;portrait(404,111,152,pilot,false);
+   word(shortName(DEFS[selected]),480,299,3,'#fff5de');return
+  }
+  const f=prepare(),t=T-since,kit=cursor===2?starters[starter]:-1;
+  frame(f,t,kit);
+  g.save();g.imageSmoothingEnabled=false;
+  const swatch=dyes[paint]||'#b9dbff';
+  // A low snow-covered service platform grounds the model in the skyline.
+  const halo=g.createRadialGradient(480,195,8,480,195,139);
+  halo.addColorStop(0,'#100e24ec');halo.addColorStop(.59,'#16102a8b');halo.addColorStop(1,'#100e2400');
+  px(330,93,300,177,halo);
+  px(349,257,262,15,'#151326');px(361,251,238,17,'#343355');
+  px(370,247,220,4,'#767797');px(358,251,244,6,'#a8b5d3');px(350,257,260,5,'#dfecfc');
+  px(368,262,224,4,'#585e82');
+  for(const x of [355,587])px(x,265,18,4,swatch);
+  const shade=44+f.y*.107;
+  px(480-shade,252,2*shade,6,'#414767');px(487-shade,258,2*shade-14,2,'#777fa3');
+  g.drawImage(tile,288,82,384,192);
+  if(kit===4){
+   const heat=f.en*curve(t/.48);
+   px(394,261,172,13,'#0b0b1d');px(397,264,166,7,'#363351');
+   px(397,264,166*heat/100,7,'#ffb850');
+   for(let q=1;q<4;q++)px(397+q*41.5,264,2,7,'#100e24')
+  }
+  g.restore();
+  if(cursor===2){
+   const info=['No starting bonus','Start each fight with 25 Heat','Jabs and hooks deal 15% more damage','Press Jump again in midair'][starter];
+   uiText(info,480,300,25,'#fff3ce','center',832)
+  }else if(cursor===1){
+   uiText(shortName(f.d)+'   ·   '+routeCopy(paints[paint]),480,300,26,'#fff5de','center',720)
+  }else word(shortName(f.d),480,299,3,'#fff5de')
+ }
+ return {draw,clear}
+})();
+
 function cityScreen(){
  const m=rosterBox(),r=rng(774+Math.floor((city.stop-1)/4)),w=(2*viewW);
  const district=districts.includes(page),dispatch=page==='DISPATCH';
@@ -3460,8 +3654,7 @@ function cityScreen(){
  word(page,480,37,4,'#fff5de',558);
  uiText(routeHeading(),480,79,24,'#e3e1f4','center',615,500);
  if(dispatch){
-  portrait(404,111,152,pilot,false);
-  word(shortName(DEFS[selected]),480,299,3,'#fff5de')
+  dispatchPreview.draw()
  }else{
   if(!district)drawNetwork();
   px(left,270,right-left,54,'#15122b');px(left,323,right-left,2,'#37334c');
@@ -3496,7 +3689,7 @@ function cityScreen(){
   px(x+4,top,w-8,3,on?'#ffec99':'#4c4365');
   const row=(str,y,size,ink,weight=600,gap=20)=>uiText(str,cx,y,size,ink,'center',w-gap,weight);
   const y1=detail?369:383,y2=detail?408:427;
-  row(title,y1,options.length===4?26:29,fg,700,canCycle?54:24);
+  if(canCycle)uiText(title,cx-7,y1,26,fg,'center',w-55,700);else row(title,y1,options.length===4?26:29,fg,700,24);
   if(canCycle)uiChevron(x+w-24,y1,1,muted);
   if(canCycle&&name==='PAINT')px(cx-26,452,52,5,color||creamCity);
   row(desc,y2,24,fg,500);
@@ -3716,7 +3909,7 @@ function steamCloud(f){
 }
 function propName(v){return v.police?'POLICE CAR':v.ambulance?'AMBULANCE':roadside[v.prop]?.name||(v.bus?'BUS':'CAR')}
 function streetProp(c){
- const obj=new THREE.Group(),snow='#d8dffe',rust='#da524c',steel='#454765',yellow='#efad40';
+ const obj=new THREE.Group(),snow='#d8dffe',steel='#454765',yellow='#efad40';
  function piece(x,y,w,h,d,col,z=0,rot=0){
   if(!equipmentPalette.has(col)){const m=bas(col);m.color.convertLinearToSRGB();equipmentPalette.set(col,m)}
   const m=new THREE.Mesh(equipmentCube,equipmentPalette.get(col));m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.z=rot;obj.add(m)
@@ -3731,10 +3924,6 @@ function streetProp(c){
    for(let i=0;i<6;i++)piece(s*(6+i*7),27,2,43,60,steel)
   }
   piece(0,59,109,6,65,snow)
- }else{
-  piece(0,4,102,9,38,'#aa99a7');
-  for(let j=-4;j<=4;j++)piece(j*11,20,5,28,8,steel,13);
-  piece(0,33,102,6,12,rust,13);piece(0,37,103,4,13,snow,13)
  }
  return obj
 }
@@ -4983,7 +5172,7 @@ function startFight(i){hush(false);freezeKO=0;lampPulse=-10;clearControls();hitA
  notice=null;hitstop=0;shake=0;stage=i;streetEvent=Math.floor(rng((city?.seed??1741)+stage*27191+(city?.attempt||0)*1777)()*32);rollEnemy(i);blasts.length=0;paintDistrict();resetStreet();killF(pl);killF(en);
  camX=900;zoom=.41;pl=mkF(DEFS[selected],520,1,true);pl.hp=pl.dhp=hp;pl.en=Math.min(100,25*build[4]);en=mkF(rival(i),1280,-1,false);en.en=25*en.mods[4];
  if(city){
-  city.changeAt=12;en.rivalScar=!!(!daily&&city.grudge&&city.grudge.id===city.foe&&(stage===3||en.d.boss));if(paint){pl.base.set(dyes[paint]);paintTrim(pl)}
+  city.changeAt=12;en.rivalScar=!!(!daily&&city.grudge&&city.grudge.id===city.foe&&(stage===3||en.d.boss));applyPaint(pl);
   pl.en=Math.min(100,pl.en+city.bonus+Math.min(100,25*(city.attempt-1)));
   if(city.elite){en.hp=en.dhp=Math.round(en.d.hp*1.25);en.limit=en.hp;en.en=Math.min(100,en.en+65);en.base.set('#ae4862')}
  }
@@ -5431,31 +5620,33 @@ function winterTick(dt){
 function wear(f){
  if(f.ruin)return;
  const d=f.d,s=d.s,dm=1-f.hp/(f.limit||d.hp);
+ let plane=0;
+ const lens=shot?filmLens(f):null;
  const at=(x,y,z=49)=>{
   const p=new THREE.Vector3(x,y,z*f.face).applyMatrix4(f.m.torso.matrixWorld);
-  if(shot){const [x,y]=filmLens(f).point(p.x,p.y,p.z);return [Math.round(x),Math.round(y)]}
-  return [Math.round(sxWorld(p.x)),Math.round(groundY-zoom*(p.y-.135*p.z))]
+  const q=lens?lens.point(p.x,p.y,p.z):[sxWorld(p.x),groundY-zoom*(p.y-.135*p.z),p.z];
+  plane=q[2]+2;
+  return [Math.round(q[0]),Math.round(q[1])]
  };
- function box(x,y,w,h,c){bg.fillStyle=c;bg.fillRect(x,y,w,h)}
+ function box(x,y,w,h,c){
+  bg.fillStyle=c;
+  for(let j=Math.max(0,y);j<Math.min(270,y+h);j++){
+   const edge=lens?.half?filmCut(j):0;
+   const start=Math.max(0,x,lens?.half===1?edge:0),end=Math.min(viewW,x+w,lens?.half===-1?edge+1:viewW);
+   let from=start;
+   for(let i=start;i<end;i++)if(depth[j*viewW+i]>plane){
+    if(i>from)bg.fillRect(from,j,i-from,1);
+    from=i+1
+   }
+   if(end>from)bg.fillRect(from,j,end-from,1)
+  }
+ }
  if(!economy&&!d.boss)fixtures(f,at,box);battleWear(f,at,box,dm);
  if(!d.boss&&f.snow>.1)for(let j=-10;j<=10;j++){
   const [x,y]=at(j*d.bw*.046,d.bh+16,16);
   box(x-1,y-Math.round(f.snow*4),Math.ceil(s*d.bw*zoom*.05)+1,Math.ceil(f.snow*4),'#e1eeff')
  }
- for(let j=0;j<Math.min(5,Math.floor(dm*6));j++){
-  const [x,y]=at((j%2?-.23:.18)*d.bw,(.72-(j%3)*.22)*d.bh+10,55);
-  const w=Math.ceil(31*s*zoom),h=Math.ceil(w*.62);
-  box(x-w/2|0,y-h,w,h,'#21152b');box(x-2,y-h+1,4,h-1,'#784031');
-  if(j%2){
-   for(let n=0;n<w;n++)box(x-Math.floor(w/2)+n,y+Math.round(n*.34),1,3,'#726577');
-   box(x-Math.floor(w/2),y-3,1,5,'#14152c')
-  }else{
-   const flicker=Math.sin(T*26+j);
-   for(let q=-2;q<=2;q++){const h=2+Math.floor((1+Math.sin(T*17+q+j))*3);box(x+q*2,y-h,2,h,q%2?'#ff7032':'#ffb949')}
-   haze(x,y-3,12+flicker*3,11,'#ff5c258a')
-  }
-  if(Math.sin(T*22+j*4)>.93){box(x-4,y-h-1,9,2,'#97ffff');haze(x,y-h,14,11,'#62bcffbc')}
- }
+
 }
 function paintDistrict(){panels.length=drifts.length=0;foreground.getContext('2d').clearRect(0,0,672,302);
  a=district.getContext('2d');const r=rng(731);
@@ -6489,6 +6680,7 @@ function render(){
 }
 
 function paintGame(){
+ if(phase!=='route'||page!=='DISPATCH')dispatchPreview.clear();
  if(touchMode){
   if(padScene!==needsPad())fit();
   if(!padScene&&pointerKeys.size)for(const id of pointerKeys.keys())endTouch(id);
