@@ -177,7 +177,7 @@ function readDuel(input){
  };
  const gear=counts(bytes.slice(20,split)),rivalGear=counts(bytes.slice(split+1));
  if(!gear||!rivalGear)return null;
- return {code,id,pi,dye,foe,round,diff,sky,elite:!!(elite&1),night:elite>>1&3,variant:(elite>>3)-1,heat,hp,rule,level,protos,seed:((aa<<24)|(bb<<16)|(cc<<8)|dd)>>>0,attempt,endless,gear,rivalGear}
+ return {code,id,pi:pilotFor(id,pi),dye,foe,round,diff,sky,elite:!!(elite&1),night:elite>>1&3,variant:(elite>>3)-1,heat,hp,rule,level,protos,seed:((aa<<24)|(bb<<16)|(cc<<8)|dd)>>>0,attempt,endless,gear,rivalGear}
 }
 function inviteDuel(code){
  const d=readDuel(code);if(!d)return false;
@@ -225,7 +225,7 @@ async function shareDuel(){
  }
 }
 function duelPanel(){
- const d=duelOnDeck,a=cast[d.pi][0],b=cast[d.foe===d.pi?reliefPilot:d.foe][0];
+ const d=duelOnDeck,a=cast[d.pi][0],b=cast[homeDefender(d.foe,d.pi)][0];
  const {scale,x,y}=rosterBox(),gold='#ffda65',cream='#fff5de';
  uiTransform(1,0,0,1,0,0);px(0,0,2*viewW,540,'#100e24');
  uiTransform(scale,0,0,scale,x,y);
@@ -241,7 +241,7 @@ function duelPanel(){
   const count=(side?d.rivalGear:d.gear).reduce((m,n)=>m+n,0);
   uiBoxFill(center-169,139,338,166,'#131026f5');
   px(center-169,139,338,4,side?'#ff8eaa':'#76ece0');
-  const ci=side?(d.foe===d.pi?reliefPilot:d.foe):d.pi;
+  const ci=side?(homeDefender(d.foe,d.pi)):d.pi;
   portrait(center-145,163,76,ci,side);
   word(shortName(DEFS[id]),center+46,184,3,cream,194);
   uiText(side?b:a,center+46,220,23,side?'#ff8eaa':'#76ece0','center',197);
@@ -2482,7 +2482,7 @@ const startingStyles=[
 function frameId(d){return d.playerId??DEFS.indexOf(d)}
 function fighterInfo(id){return id<4?startingStyles[id]:fightingStyles[id-5]}
 function defaultPilot(id){return id}
-function playerPilot(){return city&&pilot>=0?pilot:defaultPilot(selected)}
+function playerPilot(){return pilotFor(selected,city?pilot:-1)}
 // Player tuning is independent of boss phases, AI damage and elite HP.
 const playerModels=[];
 function playerFrame(id){
@@ -5156,10 +5156,89 @@ const cast=[
  ["Taras","Metro mechanic","Taras felt the platform shake.","A tower was trying to board the metro.","Taras leads the tower back across the river.","It takes the bridge this time.",
  "The bridge is closed.","I'll jump.","How was the crossing?","Shorter than expected.","I missed the bridge.","Take the metro."]
 ];
+// Keep the original story and profile IDs stable as new locals join.
+const originalCastSize=cast.length;
+const crewPool={
+ 0:[0,14,15,16,4],
+ 1:[1,17,18,19,20],
+ 2:[2,21,22,23,24],
+ 3:[3,25,26,27,28],
+ 5:[5,29,30,31,32],
+ 6:[6,33,34,35,36],
+ 7:[7,37,38,39,40],
+ 8:[8,41,42,43,44],
+ 9:[9,45,46,47,48],
+ 10:[10,49,50,51,52],
+ 11:[11,53,54,55,56],
+ 12:[12,57,58,59,4],
+ 13:[13,60,61,62,4]
+};
+const crewDetails={
+ 14:{"name":"Aigul","gender":"F","job":"Lift mechanic","look":0,"home":0,"radio":["Lift's out of order.","I'll use the roof.","Where did my lift go?","Up, for a change.","Did we just drop?","Express service."],"lines":["Aigul pressed UP to test the lift.","The block went sideways across Aksai.","Aigul gets the lift going up again.","The block still goes out on weekends."]},
+ 15:{"name":"Marat","gender":"M","job":"Snowplow driver","look":1,"home":0,"lines":["Marat cleared the road before dawn.","A block was making snow angels in it.","Marat parks the plow for the winter.","One sweep of that arm clears Aksai."]},
+ 16:{"name":"Dana","gender":"F","job":"Night dispatcher","look":2,"home":0,"lines":["Dana took a call from flat nine.","The caller wanted to know where he was.","Dana reads out the last stop of the night.","All nine floors ask for five more minutes."]},
+ 17:{"name":"Anke","gender":"F","job":"Switch operator","look":3,"home":1,"radio":["Wrong track, Otto.","Then change the points.","That was my signal.","It was green.","Did I miss my stop?","By a whole block."],"lines":["Anke threw the switch for the depot.","A block took the turn on two heels.","Anke gives the block its own siding.","It sleeps there with the trams."]},
+ 18:{"name":"Uwe","gender":"M","job":"Radio repairman","look":4,"home":1,"lines":["Uwe turned the dial on a kitchen radio.","Every balcony in Grunau turned with it.","Uwe tunes the block to a waltz.","Three steps and it's back on its lot."]},
+ 19:{"name":"Katrin","gender":"F","job":"Track engineer","look":5,"home":1,"lines":["Katrin found a bend in a straight track.","A tower had tried it on as a belt.","Katrin puts the rails back in place.","The tower has to hold its trousers up."]},
+ 20:{"name":"Jens","gender":"M","job":"Chimney sweep","look":6,"home":1,"lines":["Jens lost a brush down a chimney.","The whole block sneezed and took off.","Jens catches the brush outside Leipzig.","He waits for the second sneeze."]},
+ 21:{"name":"Eszter","gender":"F","job":"Bridge engineer","look":7,"home":2,"radio":["Mind the bridge.","I'll take the river.","There goes the railing.","I'll hold it up.","Is the bridge still there?","So far."],"lines":["Eszter felt the bridge start to sway.","A block was testing the diving board.","Eszter posts a sign by the Danube.","NO DIVING ABOVE THE THIRD FLOOR."]},
+ 22:{"name":"Laci","gender":"M","job":"Bath attendant","look":8,"home":2,"lines":["Laci lent a bath towel to a shy guest.","It barely covered the ground floor.","Laci opens the big pool after hours.","A pair of chimneys sinks into the steam."]},
+ 23:{"name":"Zsuzsa","gender":"F","job":"Market porter","look":9,"home":2,"lines":["Zsuzsa weighed a crate of peppers.","A block put one toe on the scales.","Zsuzsa finally gets a reading.","Half of Budapest owes her for peppers."]},
+ 24:{"name":"Ferenc","gender":"M","job":"Metro driver","look":10,"home":2,"lines":["Ferenc opened the doors at his last stop.","A basement got in with the night shift.","Ferenc drops the basement off at home.","The flats upstairs cheer from the windows."]},
+ 25:{"name":"Dragan","gender":"M","job":"Tugboat captain","look":11,"home":3,"radio":["Need a tug?","I can swim.","I'm taking on water.","Try closing a window.","Which way is the dock?","You're sitting on it."],"lines":["Dragan heard a foghorn on the Sava.","It came from a kettle on floor six.","Dragan guides the block back to the bank.","Tea is ready just as they dock."]},
+ 26:{"name":"Jelena","gender":"F","job":"Surveyor","look":12,"home":3,"lines":["Jelena marked a corner of New Belgrade.","The corner walked off with her chalk.","Jelena finds a map drawn on the road.","The block marked her house with a heart."]},
+ 27:{"name":"Goran","gender":"M","job":"Basketball coach","look":13,"home":3,"lines":["Goran needed a center for tonight.","A block raised its hand over the gym.","Goran benches his star after one dunk.","The hoop is still orbiting Belgrade."]},
+ 28:{"name":"Zoran","gender":"M","job":"Locksmith","look":14,"home":3,"lines":["Zoran got a call about a lockout.","The block was stuck outside its own gate.","Zoran cuts a key the size of a bench.","He hides it under the football pitch."]},
+ 29:{"name":"Pavel","gender":"M","job":"Clock repairer","look":15,"home":5,"radio":["You're a minute late.","Start the clock.","Time out!","Time's up.","Is that my alarm?","It's the town clock."],"lines":["Pavel heard a tick under the pavement.","It was a block tapping its foot.","Pavel sets the clocks by its footsteps.","Prague runs a bit fast on the downhill."]},
+ 30:{"name":"Lenka","gender":"F","job":"Metro dispatcher","look":16,"home":5,"lines":["Lenka held the last train at Haje.","A block was running down the stairs.","Lenka calls off the last train.","The block takes everyone home instead."]},
+ 31:{"name":"Honza","gender":"M","job":"Stagehand","look":17,"home":5,"lines":["Honza pulled a rope to raise the set.","Half the skyline came up with it.","Honza lowers the curtain over Prague.","One block peeks out for an encore."]},
+ 32:{"name":"Vera","gender":"F","job":"Street sweeper","look":18,"home":5,"lines":["Vera swept a step in front of her block.","It lifted a foot so she could get under.","Vera finds the missing street sign.","And a lot of very flat coins."]},
+ 33:{"name":"Marisol","gender":"F","job":"Radio host","look":19,"home":6,"radio":["You're on the air.","Hello, Alamar!","Still live?","All over Havana.","Was that on the radio?","Want to hear it again?"],"lines":["Marisol asked Havana to call in.","A block rang every doorbell in Alamar.","Marisol plays its request at sunrise.","All the shutters clap in time."]},
+ 34:{"name":"Ernesto","gender":"M","job":"Tank inspector","look":20,"home":6,"lines":["Ernesto checked a rooftop water tank.","Something below him had the hiccups.","Ernesto gives the block a drink.","The tank is dry. The hiccups are gone."]},
+ 35:{"name":"Yadira","gender":"F","job":"Boxing coach","look":21,"home":6,"lines":["Yadira told her boxer to stay loose.","The gym shook out both its shoulders.","Yadira wraps up a perfect season.","It takes six sails to bandage one hand."]},
+ 36:{"name":"Luis","gender":"M","job":"Bus driver","look":22,"home":6,"lines":["Luis saw a balcony flag down his bus.","The entire block wanted to see the sea.","Luis leads a convoy down to the shore.","Every flat in Alamar has a sea view."]},
+ 37:{"name":"Piotr","gender":"M","job":"Dock welder","look":23,"home":7,"radio":["Show me your seams.","They're reinforced.","My welds held up.","Your knees didn't.","Did I split a seam?","I'll get the torch."],"lines":["Piotr welded a crack at the docks.","The pavement stood up to thank him.","Piotr signs his work on the steel heel.","Now his name is stamped all over Gdansk."]},
+ 38:{"name":"Basia","gender":"F","job":"Ship designer","look":24,"home":7,"lines":["Basia drew up plans for a new ferry.","The shipyard delivered a block with legs.","Basia sends it out for sea trials.","It rolls up its trousers first."]},
+ 39:{"name":"Marek","gender":"M","job":"Ferry skipper","look":25,"home":7,"lines":["Marek saw a tower wading out to sea.","It had missed the last ferry home.","Marek ties up in Gdansk at dawn.","The tower carries him the last mile."]},
+ 40:{"name":"Janek","gender":"M","job":"Window cleaner","look":26,"home":7,"lines":["Janek cleaned one window all morning.","The block kept turning to face the gulls.","Janek gets the last pane spotless.","A gull takes aim from the shipyard."]},
+ 41:{"name":"Lan","gender":"F","job":"Tailor","look":27,"home":8,"radio":["Hold still for a fitting.","Don't pin my sleeves.","Too tight?","Just the cuffs.","How bad is the tear?","I'll need more thread."],"lines":["Lan let out a seam on a school uniform.","A block leaned in for a fitting.","Lan finishes the biggest coat in Hanoi.","It has a pocket for every balcony."]},
+ 42:{"name":"Huy","gender":"M","job":"Bike mechanic","look":28,"home":8,"lines":["Huy rang a bicycle bell in Kim Lien.","A block rode up on two water tanks.","Huy puts the tanks back on the roof.","The block keeps the bell."]},
+ 43:{"name":"Thao","gender":"F","job":"Tea seller","look":29,"home":8,"lines":["Thao set a tiny stool by her tea stall.","A block bent its knees to sit down.","Thao pours a fresh pot for the champion.","They both agree to stand."]},
+ 44:{"name":"Nam","gender":"M","job":"Cable repairman","look":30,"home":8,"lines":["Nam followed a loose cable through Hanoi.","At the other end a tower was skipping.","Nam finds a spare rope in his van.","Two blocks turn it for the little one."]},
+ 45:{"name":"Doina","gender":"F","job":"Tram driver","look":31,"home":9,"radio":["Stay off the tracks.","Ring the bell first.","I lost a wheel.","It went that way.","What hit me?","The last tram home."],"lines":["Doina saw a block dash across the rails.","Its laces were caught on her tram.","Doina teaches the block a double knot.","Bucharest traffic starts moving again."]},
+ 46:{"name":"Radu","gender":"M","job":"Pipe fitter","look":32,"home":9,"lines":["Radu gave a stubborn pipe a quarter turn.","The entire block turned to face him.","Radu fits a tap to the kitchen sink.","He marks the handles HOT and LEFT."]},
+ 47:{"name":"Ioana","gender":"F","job":"Projectionist","look":33,"home":9,"lines":["Ioana saw a shadow cross the screen.","A block had slipped into the front row.","Ioana runs the film again at midnight.","This time the block sits at the back."]},
+ 48:{"name":"Florin","gender":"M","job":"Taxi driver","look":34,"home":9,"lines":["Florin picked up a fare by the river.","The address on the slip kept moving.","Florin catches up with the front door.","The meter rolls over twice."]},
+ 49:{"name":"Bat","gender":"M","job":"Boiler operator","look":35,"home":10,"radio":["Got any coal?","Just a spark.","I'm out of steam.","Let it cool.","Why is it so hot?","I fixed the boiler."],"lines":["Bat woke to a knock in the boiler pipes.","The block was asking for more coal.","Bat feeds the furnace one last shovel.","All the snowmen in Bayangol move uphill."]},
+ 50:{"name":"Saruul","gender":"F","job":"Power engineer","look":36,"home":10,"lines":["Saruul tracked a surge across Bayangol.","A block was charging up for a jump.","Saruul hooks its heels up to the grid.","One stomp lights the whole district."]},
+ 51:{"name":"Bold","gender":"M","job":"Wrestling coach","look":37,"home":10,"lines":["Bold asked for a wrestling partner.","A tower took off its roof and bowed.","Bold presents the champion with a sash.","It goes twice around the ground floor."]},
+ 52:{"name":"Naran","gender":"F","job":"Weather observer","look":38,"home":10,"lines":["Naran saw the wind change at noon.","A passing block had stopped to whistle.","Naran files the evening forecast.","Light snow with a chance of balconies."]},
+ 53:{"name":"Milena","gender":"F","job":"Choir director","look":39,"home":11,"radio":["Can you sing bass?","I can rumble.","That sounded flat.","Try it one floor up.","Was I in tune?","For the first bar."],"lines":["Milena heard a bass note in Mladost.","It came from a block clearing its throat.","Milena brings the choir in for the finale.","Three windows crack on the high note."]},
+ 54:{"name":"Ivan","gender":"M","job":"Roof repairman","look":40,"home":11,"lines":["Ivan climbed up to patch a leaky roof.","The roof trotted off to find a dry spot.","Ivan fixes the leak above flat ten.","They get back to Sofia just before rain."]},
+ 55:{"name":"Elitsa","gender":"F","job":"Route planner","look":41,"home":11,"lines":["Elitsa drew a shortcut through Mladost.","A block folded the map and set off.","Elitsa adds a footnote to the route.","Two steps if your legs are long enough."]},
+ 56:{"name":"Georgi","gender":"M","job":"Garage mechanic","look":42,"home":11,"lines":["Georgi heard a rattle by the garage.","A block was waiting for an oil change.","Georgi hands over the bill for parts.","Four bolts and a tanker of oil."]},
+ 57:{"name":"Darius","gender":"M","job":"Bridge inspector","look":43,"home":12,"radio":["One block at a time.","I'll go first.","How's the bridge?","Still standing.","Did I break the bridge?","Just the speed limit."],"lines":["Darius felt the bridge take a deep bow.","A tower was tiptoeing over the river.","Darius checks the bridge one more time.","One giant shoe sits on each bank."]},
+ 58:{"name":"Daiva","gender":"F","job":"Music teacher","look":44,"home":12,"lines":["Daiva played a scale for her new pupil.","It answered on eight balcony rails.","Daiva gives a recital in Lazdynai.","The audience sits inside the piano."]},
+ 59:{"name":"Jonas","gender":"M","job":"Hill surveyor","look":45,"home":12,"lines":["Jonas measured the hill behind his flat.","It was a full nine floors taller today.","Jonas asks the block to step aside.","The hill is back to its usual height."]},
+ 60:{"name":"Oksana","gender":"F","job":"Mosaic artist","look":46,"home":13,"radio":["Watch the tiles.","Mind the grout.","My bird lost a wing!","I found it.","How many pieces?","Enough for a mosaic."],"lines":["Oksana set the last tile in a mosaic.","The giant blue bird flapped both wings.","Oksana lands her block on the Left Bank.","The bird folds its wings for the night."]},
+ 61:{"name":"Mykola","gender":"M","job":"River pilot","look":47,"home":13,"lines":["Mykola saw a new island in the river.","It had two chimneys and a laundry line.","Mykola steers the island back to shore.","He brings it in with the washing dry."]},
+ 62:{"name":"Halyna","gender":"F","job":"Bakery manager","look":48,"home":13,"lines":["Halyna opened the bakery before dawn.","A block was first in line for bread.","Halyna hangs a bell on the bakery door.","Next time there's no need to knock."]}
+};
+const crewLevels=[0,100,350,800,1500];
+for(const [id,p] of Object.entries(crewDetails)){
+ cast[id]=[p.name,p.job,...p.lines,...(p.radio||cast[p.home].slice(6))]
+}
+function pilotHome(id){return crewDetails[id]?.home??id}
+function pilotFor(frame,id){return crewPool[frame]?.includes(id)?id:defaultPilot(frame)}
+function dispatchPilots(frame){return crewPool[frame].filter((_,j)=>xp>=crewLevels[j])}
+function homeDefender(frame,visitor){
+ const first=defaultPilot(frame);
+ return first===visitor?(crewPool[frame]?.[1]??first):first
+}
 const PIL=cast.map(line=>({nm:line[0].toUpperCase()}));
-const reliefPilot=4,reliefHome="Leningrad, USSR";
-// Uncle Tolik covers the home shift if its usual pilot is driving the visiting block.
-function localPilot(){const id=defaultPilot(frameId(en.d));return id===playerPilot()?reliefPilot:id}
+const reliefPilot=4;
+// A local substitute takes the controls in a mirror match.
+function localPilot(){return homeDefender(frameId(en.d),playerPilot())}
 // The local remembers the visitor, including when either pilot changes vehicles.
 // Text always comes from these tables, never from the saved data.
 const neighborhoodLines=[
@@ -5209,7 +5288,7 @@ function oldStory(){
  let chat=oldFriends[k],cue='friends';
  if(record?.loss&&Object.hasOwn(grudgeTalk,record.move)){
   chat=grudgeTalk[record.move];cue='lost_'+record.move
- }else if(record){chat=neighborhoodLines[id];cue='return'}
+ }else if(record){chat=neighborhoodLines[pilotHome(id)];cue='return'}
  if(!chat)return null;
  return {chat,cue,loss:!!record?.loss,played:!!record}
 }
@@ -5254,13 +5333,92 @@ function radioStrip(cue,inside=false){
 }
 
 const localColors={"5":{"palette":["59f2e7","297f92","163856"],"face":["cc7064","ffad85","ffda9d","903c50","562746"],"jaw":51,"chin":52},"6":{"palette":["ff9b67","bd4f48","4b2340"],"face":["773949","ad5550","eb905c","59273e","341932"],"jaw":54,"chin":55},"7":{"palette":["ffe198","338398","153652"],"face":["cf7860","f5a37b","ffd5a1","933e45","522141"],"jaw":50,"chin":52},"8":{"palette":["8aefbd","268e85","1c3e4b"],"face":["be6c4a","e9975d","ffd08c","843d3e","4c2639"],"jaw":51,"chin":52},"9":{"palette":["ffa766","bd5736","5c253a"],"face":["ac5d54","df8c66","f9c193","6e3440","432036"],"jaw":54,"chin":56},"10":{"palette":["72dafe","3667bd","232663"],"face":["a95756","db7f5a","ffb985","813b46","44213b"],"jaw":50,"chin":51},"11":{"palette":["ffd47d","27827b","163946"],"face":["b05c50","df8966","ffc18b","733649","412039"],"jaw":53,"chin":55},"12":{"palette":["ff7191","a23869","49274e"],"face":["c27472","f4ab92","ffdaae","8b435b","502844"],"jaw":50,"chin":52},"13":{"palette":["ffab54","af513e","58263a"],"face":["b96954","e79863","ffcc87","7b3642","53263b"],"jaw":52,"chin":54}};
-const pilots=(()=>{
-const sheet=document.createElement('canvas');sheet.width=PIL.length*72;sheet.height=72*12;
+// Tile the portrait sheet in bands so both axes stay under 4096 on phones.
+const pilotCols=21,pilotColumn=id=>72*(id%pilotCols),pilotY=(id,row)=>72*(12*Math.floor(id/pilotCols)+row);
+{
+ const fabrics=[
+  '64f5d2 258d8c 143c56','ff9261 bc4841 632343','92dbff 397dd1 253464',
+  'ff739c b13566 582147','ffdf77 dd852e 843743','b59dff 7954c4 3f285a',
+  'aeec74 479275 184252','ff6975 c33646 621c41','78ebff 2176aa 242651'
+ ].map(s=>s.split(' '));
+ const skin=[
+  'c87670 ffa983 ffdbab 913f55 592944','b8634e e9925c ffc37c 85364b 4f2340',
+  'd07a72 ffb992 ffe2b6 984559 572345','9c4c48 d77852 f9ac66 6e3443 451e34',
+  '87403d b95842 e8885c 622c41 3d1c32','b86565 e89674 fbc895 883952 542446'
+ ].map(s=>s.split(' '));
+ const hair=[
+  '201932 3d3454 716891','432035 783640 c26847','773539 d15834 ffab49',
+  '8d4c40 e89447 ffe49b','44384e 917b83 e0d5c6','29172c 512637 914747',
+  '2d2d49 7f89af ffece2','351b3c 722943 d46567','161731 273459 5371a7'
+ ].map(s=>s.split(' '));
+ // Each pilot gets a silhouette, hair, skin, uniform and distinguishing marks.
+ const looks=[
+  ['hat',0,1,4,'stud braid tape'], // Aigul
+  ['knit',5,3,7,'beard scarf'], // Marat
+  ['bob',8,0,0,'specs tie'],
+  ['wave',3,2,7,'freckles band'],
+  ['crest',1,5,0,'specs beard'],
+  ['hat',2,2,2,'freckles scarf'],
+  ['crop',8,0,3,'soot tape'],
+  ['bun',1,0,4,'specs stud'],
+  ['wave',4,1,8,'stache'],
+  ['curl',2,5,6,'stud scarf'],
+  ['visor',0,2,5,'lines tie'],
+  ['knit',6,1,8,'beard lines'],
+  ['bob',5,2,1,'pin tape'],
+  ['crest',0,3,6,'band goatee'],
+  ['crop',1,5,7,'goggles scarf'],
+  ['sweep',4,2,4,'specs stache tie'],
+  ['visor',1,0,3,'braid stud'],
+  ['wave',8,5,5,'goatee scar'],
+  ['knit',3,2,6,'freckles scarf'],
+  ['curl',0,4,3,'stud pin'],
+  ['hat',4,3,1,'beard'],
+  ['bun',5,3,0,'band scar'],
+  ['visor',0,4,4,'stache scarf'],
+  ['crop',2,0,8,'goggles beard'],
+  ['sweep',3,2,5,'specs braid'],
+  ['visor',6,5,2,'beard tie'],
+  ['crest',3,1,6,'freckles tape'],
+  ['bun',0,1,3,'pin stud'], // Lan
+  ['crest',8,3,4,'goggles'],
+  ['bob',0,0,6,'braid scarf'],
+  ['hat',8,1,1,'specs tape'],
+  ['visor',2,0,8,'stud tie'],
+  ['knit',1,5,4,'stache scar'],
+  ['sweep',7,2,5,'specs stud'],
+  ['wave',5,1,7,'stache tape'],
+  ['crop',0,3,4,'beard scarf'],
+  ['hat',5,0,6,'braid stud'],
+  ['crest',5,1,7,'band scar'],
+  ['knit',8,0,2,'specs scarf'],
+  ['bun',6,2,5,'specs pin'],
+  ['hat',1,1,4,'goatee scar'],
+  ['curl',5,5,0,'stud tie'],
+  ['sweep',8,3,1,'goggles stache'],
+  ['crop',3,2,1,'specs tie'],
+  ['bob',2,2,3,'freckles pin'],
+  ['knit',4,5,6,'goatee tape'],
+  ['sweep',2,0,8,'band braid'],
+  ['visor',3,5,0,'beard scar'],
+  ['curl',4,2,7,'pin scarf']
+ ];
+ for(const [id,p] of Object.entries(crewDetails)){
+  if(+id<14)continue;
+  const n=p.look,[cut,h,f,c,marks]=looks[n];
+  const femme=p.gender==='F';
+  localColors[id]={cut,hair:hair[h],face:skin[f],palette:fabrics[c],femme,
+   marks:marks.split(' '),jaw:(femme?49:51)+n%3,chin:(femme?51:53)+(n*3%4),eyeY:29+((n>>1)%3)};
+ }
+}
+const [pilots,pilotX]=(()=>{
+const sheet=document.createElement('canvas');sheet.width=pilotCols*72;sheet.height=72*12*Math.ceil(PIL.length/pilotCols);
 const q=sheet.getContext('2d');
 // Rows: alert, half blink, blink, impact, recovering, grin, grin blink, dejected, dejected blink.
-for(let row=0;row<12;row++)for(let id=0;id<PIL.length;id++){
+const paintFrame=(id,row)=>{
  const style=localColors[id];
- q.setTransform(1,0,0,1,72*id,72*row);
+ q.setTransform(1,0,0,1,pilotColumn(id),pilotY(id,row));
+ if(id>=14){q.save();q.beginPath();q.rect(0,0,72,72);q.clip()}
  const hurt=row===3,ache=row===4,happy=row===5||row===6,sad=row===7||row===8,shut=row===2||row===6||row===8;
  const v=id===0,t=id===1,l=id===2,z=id===3,d=id===4
  const I='100e21',B='24203b',R='57405a',ice='93d9fa',blue='5484ba',gold='ffca79',white='fff2c3',red='eb495c'
@@ -5312,7 +5470,7 @@ for(let row=0;row<12;row++)for(let id=0;id<PIL.length;id++){
  P(A,27,26,37,26,45,30,40,34,32,33,29,34)
  P(A,47,29,54,25,54,32,49,34)
  // Eyes and brow
- let ey=l?29:t?31:30
+ let ey=style?.eyeY??(l?29:t?31:30)
  for(let x of [33,48]){
  let w=x===33?9:6
  if(hurt){
@@ -5711,6 +5869,159 @@ for(let row=0;row<12;row++)for(let id=0;id<PIL.length;id++){
  box('735675',35,66,10,5);box(gold,37,67,6,2);
  }
 
+ if(id>=14){
+  const {cut,hair:[H,C,G],marks,femme}=style,has=k=>marks.includes(k);
+  // Raised collars catch the dash light.
+  P(mid,12,53,21,50,34,65,35,72,29,72,26,63);
+  P(accent,14,53,20,51,31,64,23,59);
+  P(mid,47,70,53,54,60,50,56,57);
+  box(accent,57,65,9,3);box(white,58,65,4);
+  if(has('tie')){
+   P(white,21,50,37,61,30,67);P('94bbdb',49,52,38,61,45,67);
+   P(mid,33,61,42,61,39,66,42,72,33,72,36,66);box(accent,35,62,5,2)
+  }else if(has('scarf')){
+   P(I,16,48,36,55,53,49,50,66,42,72,26,72,19,64);
+   P(mid,18,50,37,57,51,51,48,65,33,68,22,62);
+   P(accent,20,52,37,58,50,52,49,56,36,61,25,58);
+   P(accent,22,60,37,65,49,61,41,66,29,65);
+   box(white,25,57,3,2);
+  }else{
+   box(dark,32,63,14,8);box(mid,32,64,13,5);box(accent,34,65,7,2)
+  }
+  if(has('braid')){
+   for(let j=0;j<5;j++){
+    const x=5+j*3,y=34+j*6;
+    P(I,x,y,x+8,y-2,x+10,y+6,x+5,y+11,x,y+7);
+    P(C,x+1,y+1,x+6,y,x+9,y+6,x+5,y+9,x+2,y+6);
+    P(G,x+1,y+3,x+5,y+1,x+3,y+5,x+6,y+7,x+2,y+6)
+   }
+   box(mid,18,63,9,4);box(accent,19,64,6,2)
+  }
+  // Common temples and hairline; hand-cut silhouettes above them.
+  P(I,9,30,8,19,15,10,26,5,43,5,52,9,58,17,55,24,51,21,48,16,35,19,29,25,28,37,17,41);
+  P(H,11,30,10,19,16,11,26,7,43,7,51,11,56,17,55,21,49,14,35,17,27,25,27,35,19,38);
+  P(C,12,25,13,16,22,10,35,12,25,19,22,31);
+  if(cut==='bob'||cut==='bun'){
+   if(cut==='bun'){
+    P(I,4,22,3,11,10,4,18,3,23,9,15,21,8,25);
+    P(H,5,20,5,11,11,6,17,5,22,10,12,20);
+    P(G,6,14,8,9,14,6,17,8,11,9);
+    P(mid,8,17,13,10,17,10,12,19);box(accent,11,12,4,3);
+   }else{
+    P(I,6,45,8,31,7,16,14,7,27,3,41,3,56,10,60,21,57,32,52,19,38,17,28,27,31,40,25,48,18,43);
+    P(H,8,42,10,28,9,17,15,9,28,5,42,5,54,11,58,20,56,26,53,17,35,16,26,26,29,39,25,46,16,40);
+    P(C,8,42,12,30,16,41,13,39);
+   }
+   P(I,10,22,17,9,28,3,43,2,52,7,58,18,53,23,48,18,47,22,40,17,34,24,34,20,27,30,20,34);
+   P(H,12,21,19,10,29,5,42,4,51,8,56,18,53,21,47,15,46,20,40,14,36,21,36,17,28,26,21,32);
+   P(C,12,19,20,10,30,5,42,5,51,9,55,16,46,11,46,16,40,10,34,16,33,13,26,19,20,16);
+   P(G,16,16,22,9,36,6,35,9,30,9,27,12,26,10);
+   box(G,41,8,5,2);box(G,48,11,3);
+  }else if(cut==='sweep'){
+   P(I,9,21,13,9,24,4,37,5,46,2,56,6,60,16,56,23,47,15,43,21,43,17,30,24,28,32,25,19);
+   P(H,11,20,15,10,24,6,37,7,46,4,55,7,58,16,56,21,47,13,44,18,44,14,28,23,27,27,24,17);
+   P(C,12,20,16,11,25,7,37,8,46,5,54,8,57,16,47,10,38,16,38,13,29,19,28,16);
+   P(G,14,16,19,10,26,8,38,9,45,6,52,8,45,8,31,14,34,11,22,12);
+   box(G,25,15,4,2)
+  }else if(cut==='curl'){
+   for(let [x,y,r] of [[6,17,9],[7,10,7],[13,5,9],[22,2,8],[33,2,9],[45,5,8],[50,11,7],[22,12,7],[31,8,7],[40,11,6]]){
+    const puff=(c,a,b,w)=>P(c,a,b+3,a+3,b,a+w-3,b,a+w,b+4,a+w,b+w-4,a+w-3,b+w,a+3,b+w,a,b+w-4);
+    puff(I,x,y,2*r);puff(H,x+1,y+1,2*r-2);
+    P(C,x+1,y+5,x+4,y+1,x+r+3,y+1,x+r+5,y+5,x+r,y+4,x+2,y+9);
+    box(G,x+4,y+2,r-2,2);
+   }
+  }else if(cut==='crest'||cut==='wave'){
+   if(cut==='crest'){
+    P(I,12,18,8,10,16,12,14,5,25,7,26,1,39,5,51,1,49,6,63,4,56,13,61,13,54,20,44,18,38,22,28,18,26,27);
+    P(H,14,17,12,13,19,15,17,8,27,10,28,4,40,8,48,4,46,9,59,6,52,14,58,14,53,18,45,16,38,20,28,16,25,24);
+    P(C,19,10,31,13,29,5,40,10,46,6,44,12,57,7,50,14,37,17,28,14);
+    P(G,27,12,35,13,32,9,42,13,51,10,46,14,36,15);
+   }else{
+    P(I,8,24,11,11,23,7,28,2,46,2,57,6,61,14,57,20,52,19,54,16,44,20,32,18,26,27,25,19,15,19);
+    P(H,10,21,13,12,25,9,30,4,46,4,56,7,59,14,56,18,56,13,44,18,32,16,28,22,25,16,15,17);
+    P(C,12,18,15,12,25,10,30,4,45,4,55,8,57,13,52,10,43,15,29,12,34,16,21,13);
+    P(G,22,12,32,5,45,5,52,8,42,7,31,10,36,7);
+    box(G,39,11,5,2);
+   }
+  }else if(cut==='crop'){
+   P(I,10,21,12,11,19,6,30,4,49,5,56,10,57,18,47,15,37,17,32,15,29,20,26,16,24,29);
+   P(C,11,19,14,12,21,7,31,6,48,7,54,11,55,16,47,13,37,15,31,13,29,17,24,14);
+   P(G,13,15,22,8,34,7,47,9,29,9,22,12);
+   for(let x=28;x<52;x+=4)box(H,x,12+(x%3),2,2);
+   box(G,26,19,4);box(G,26,22,3)
+  }else if(cut==='knit'){
+   P(I,7,25,9,13,16,6,27,2,45,3,54,8,58,16,60,22,42,20,29,22,22,29);
+   P(mid,10,20,11,13,18,7,29,4,44,5,52,9,55,15,39,13,22,17);
+   P(accent,12,16,19,8,32,4,41,6,30,7,22,14);
+   P(dark,9,24,11,18,33,13,54,15,58,20,40,18,29,20,20,27);
+   for(let x=13;x<54;x+=4)box(mid,x,14+Math.abs(38-x>>2),2,4);
+   box(I,38,13,10,8);box(white,39,14,8,5);box(mid,41,15,4,3)
+  }else if(cut==='hat'){
+   P(I,6,25,9,13,18,6,31,3,42,3,53,8,58,16,65,19,64,23,44,21,19,25,12,29);
+   P(mid,8,22,11,14,20,7,32,5,43,5,51,9,56,16,42,15,20,20);
+   P(accent,11,19,15,12,28,6,34,6,28,17,21,17,25,11);
+   P(accent,43,7,51,11,54,16,45,15);
+   P(accent,8,24,11,21,35,16,55,17,63,20,41,19,19,23,10,27);
+   box(dark,32,4,9,13);box(accent,34,3,6,13);box(white,35,4,2,10);box(white,41,17,12,2);
+  }else if(cut==='visor'){
+   P(I,6,21,9,10,18,4,40,2,55,5,60,11,55,16,66,20,64,24,43,21,29,22,16,28);
+   P(dark,8,19,11,11,20,6,40,4,54,7,58,11,52,15,25,17,14,24);
+   P(mid,10,16,16,9,24,6,41,4,54,7,38,8,30,12,19,11);
+   P(accent,10,15,16,9,30,5,33,6,21,9);
+   P(mid,24,19,39,15,53,15,64,21,48,18);
+   box(accent,40,18,15);box(I,36,6,11,10);box(gold,37,7,9,7);box(mid,39,9,5,4);box(white,38,7,7);
+  }
+  if(has('band')){
+   P(I,23,20,39,15,54,16,56,22,41,21,26,26);
+   P(mid,24,21,39,16,53,17,55,21,41,20,25,25);
+   P(accent,25,21,39,16,53,17,39,18,26,23);
+  }
+  if(has('pin')){
+   for(let [x,y] of [[28,9],[34,9],[31,6],[31,12]])box(accent,x,y,4,4);
+   box(gold,31,9,4,4);box(white,31,9,2,2)
+  }
+  if(has('goggles')){
+   box(I,11,12,49,6);box(mid,12,14,43,2);
+   for(let [x,w] of [[25,18],[45,14]]){
+    box(I,x,7,w,12);box(mid,x+1,8,w-2,10);box(B,x+3,9,w-6,7);
+    P(blue,x+3,9,x+w-4,9,x+4,15);box(ice,x+4,10,4,2);box(white,x+4,10,2)
+   }
+  }
+  if(has('specs')){
+   for(let [x,w] of [[29,15],[47,10]]){
+    box(I,x,ey-3,w,2);box(I,x+2,ey+5,w-4,2);box(I,x+1,ey-2,2,8);box(I,x+w-2,ey-2,2,8);
+    box(accent,x,ey-3,w-1);box(ice,x+2,ey,1,3)
+   }
+   box(I,43,ey,5,2);box(accent,23,ey-3,7)
+  }else if(femme){
+   box(I,30,ey-2,3,2);box(I,53,ey-2,3,2);box(C,35,25,5,1);
+   if(row<3){box('ae3954',40,43,10,2);box('ff9587',44,44,4)}
+  }else if(has('lines')){
+   box(A,35,22,6);box(S,39,20,8);box(A,33,36,5)
+  }else{
+   P(H,29,23,38,26,42,28,34,26);P(H,48,27,55,22,54,25);
+  }
+  if(has('beard')){
+   P(I,26,35,35,43,39,48,44,50,50,48,54,42,53,50,48,57,38,56,29,48);
+   P(H,27,39,36,46,43,52,50,50,53,46,51,51,47,55,39,54,31,48);
+   P(C,29,41,34,46,34,49,29,45);box(C,40,52,6,2);box(G,40,52,3)
+  }
+  if(has('goatee')){
+   P(H,36,46,44,50,52,46,50,53,45,57,39,54);box(C,40,51,7,2);box(G,44,51,3)
+  }
+  if(has('stache')){
+   P(H,33,45,37,40,44,38,48,40,52,39,56,45,50,42,46,41,42,42,37,44);
+   box(C,38,40,6,2);box(G,39,40,3)
+  }
+  if(has('freckles'))for(let [x,y] of [[32,36],[34,38],[36,36],[38,39],[39,37],[54,37]])box(A,x,y,1,1);
+  if(has('tape')){
+   P(A,31,38,39,35,41,39,34,42);
+   P(white,31,37,38,35,40,38,33,40);box(S,34,37,1,2);box(S,37,36,1,2)
+  }
+  if(has('scar')){P(A,32,42,39,34,40,34,35,41);box(S,41,23,2,5)}
+  if(has('soot')){P(B,30,36,40,37,36,39,40,40,33,41);box(B,40,22,4,2)}
+  if(has('stud')){box(I,25,39,5,7);box(gold,26,40,3,5);box(white,26,41,2,2)}
+ }
  // Radio headset and directional mic
  if(!z){
  P(I,12,30,14,19,22,11,26,11,19,22,18,32)
@@ -5722,16 +6033,26 @@ for(let row=0;row<12;row++)for(let id=0;id<PIL.length;id++){
  P(I,17,39,20,38,25,46,35,48,37,51,24,49)
  box(I,32,46,7,6);box('646081',33,47,5,2);box(red,36,47,2)
 
-}
-
-return sheet
+ if(id>=14)q.restore();
+};
+// Keep the original cast ready. Cache a guest pilot's expressions on first use.
+for(let row=0;row<12;row++)for(let id=0;id<14;id++)paintFrame(id,row);
+const ready=new Uint8Array(PIL.length);
+const ensurePilot=id=>{
+ if(id>=14&&!ready[id]){
+  for(let row=0;row<12;row++)paintFrame(id,row);
+  ready[id]=1;
+ }
+ return pilotColumn(id);
+};
+return [sheet,ensurePilot]
 })();
 
 function pilotFrame(id,flip){
  const f=flip?en:pl;
  const age=T-(f?.pilotHit??-10);
  if(f&&(phase==='fight'||phase==='ko')&&age<.39)return age<.19?3:4;
- const cycle=(T+id*.83+1.4)%(3.43+id*.19);
+ const cycle=(T+id*.83+1.4)%(3.43+(id%14)*.19);
  const blink=cycle<.16;
  if(isResult()||phase==='ko'){
   const won=phase==='ko'?pl.hp>0:phase!=='lose';
@@ -5757,10 +6078,10 @@ function portrait(x,y,S,ci,flip){
  const won=row===5||row===6,lost=row===7||row===8,factor=shakeMode*.5;
  const pulse=Math.sin(pt*(5+ci%4));
  const dx=hit?Math.round(-size*.105*factor*Math.sin(age*43)*(1-age/.39)):won?Math.round(size*.035*pulse*(ci%2)):lost?Math.round(size*.018*Math.cos(pt*3+ci)):0;
- const dy=hit?Math.round(size*.08*factor*Math.cos(age*34)*(1-age/.39)):won?Math.round(-size*(ci%2?.025:.063)*Math.abs(pulse)):lost?Math.round(size*(.047+.03*(1+Math.sin(pt*3+ci)))):Math.round(size*.012*Math.sin(T*(1.6+ci*.36)+ci));
+ const dy=hit?Math.round(size*.08*factor*Math.cos(age*34)*(1-age/.39)):won?Math.round(-size*(ci%2?.025:.063)*Math.abs(pulse)):lost?Math.round(size*(.047+.03*(1+Math.sin(pt*3+ci)))):Math.round(size*.012*Math.sin(T*(1.6+(ci%14)*.36)+ci));
  g.beginPath();g.rect(0,0,size,size);g.clip();
  g.fillStyle='#161128';g.fillRect(0,0,size,size);
- g.drawImage(pilots,ci*72,row*72,72,72,dx,dy,size,size);
+ g.drawImage(pilots,pilotX(ci),pilotY(ci,row),72,72,dx,dy,size,size);
 
  if(hit){g.fillStyle=age<.075?'#ff8c7777':'#f8355322';g.fillRect(0,0,size,size)}
  if(lost){g.fillStyle='#34378140';g.fillRect(0,0,size,size)}
@@ -5769,7 +6090,7 @@ function portrait(x,y,S,ci,flip){
   const mark=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
   const beat=Math.floor(2*Math.sin(T*6+ci));
   if(won){
-   const shine=['#6ffbea','#ffc674','#97cfff','#ff89b6','#ffe17b'][ci]||'#'+localColors[ci].palette[0];
+   const shine=['#6ffbea','#ffc674','#97cfff','#ff89b6','#ffe17b'][ci]||'#'+(localColors[ci]?.palette[0]||'ffca79');
    for(let j=0;j<2;j++){
     const u=j?61:8,v=(j?10:17)+(j?beat:-beat);
     mark(u-3,v,7,1,shine);mark(u,v-3,1,7,shine);mark(u-1,v-1,3,3,'#fffae1')
@@ -5907,7 +6228,8 @@ function campaign(){
 }
 function openingNight(){clearControls();phase='bulletin';pt=0;noteNo=0;snd('latch')}
 function hangar(focus=3){
- const home=defaultPilot(selected),ids=[home,...[0,1,2,3,4].filter(i=>i!==home&&xp>=[0,100,350,800,1500][i])];
+ const ids=dispatchPilots(selected);
+ if(!ids.includes(pilot))pilot=ids[0];
  const count=milestones.filter(v=>v<=xp).length,colors=paintChoices();
  const next=[100,200,350,600,800,1200,1500].find(v=>v>xp)||1500;
  station('DISPATCH',xp+' XP   /   '+(xp<next?'NEXT UNLOCK AT '+next+' XP':'ALL KITS OPEN'),[
@@ -5940,7 +6262,7 @@ function travel(){
    option('SCRAP SHOP','PROTOTYPES','20 SCRAP',bazaar,pinkCity)
   ]);return
  }
- const ids=[0,1,2,3].filter(i=>i!==selected&&i!==pilot);
+ const ids=[0,1,2,3].filter(i=>i!==selected);
  if(R()<.5)ids.reverse();
  if(ids.length>=3)ids.push(...ids.splice(0,Math.floor(R()*ids.length)));
  const plan=boss?null:districtPlan(n);
@@ -6212,14 +6534,12 @@ function dispatchScreen(){
    for(let j=0;j<8;j++)for(let k=0;k<8;k++)if(icon[j][k]==='1')px(536+k*5,y+18+j*5,5,5,j<2?cream:gold)
   }
   uiText(titles[i],600,y+37,23,on?aqua:mist,'left',129,500);
-  if(i===0&&pilot===reliefPilot){
-   uiText(cast[pilot][0],862,y+24,24,cream,'right',184);
-   uiText(reliefHome,862,y+53,19,mist,'right',184,400)
-  }else uiText(i===0?cast[pilot][0]:mixedLabel(c.line),862,y+37,25,cream,'right',132);
+  uiText(i===0?cast[pilot][0]:mixedLabel(c.line),862,y+37,25,cream,'right',i===0?180:132);
   if(!locked)uiChevron(892,y+37,1,on?aqua:cream);
  }
  const hint=['No starting bonus','Start with 25 Heat','Punches deal 15% more damage','Jump again in midair'][starter];
- const note=cursor<3&&options[cursor].note.includes('XP')?'More at '+options[cursor].note:hint;
+ const note=cursor<3&&options[cursor].note.includes('XP')?'More at '+options[cursor].note:
+  cursor===0?cast[pilot][1]+'   ·   '+(crewPool[selected].indexOf(pilot)+1)+' / '+dispatchPilots(selected).length:hint;
  uiText(note,718,380,22,mist,'center',420,500);
  uiBoxFill(516,431,403,75,'#ad6527');
  uiBoxFill(516,425,403,75,gold);
@@ -6754,8 +7074,10 @@ const epilogues=[
  ['Night watch','At three the last tower stopped moving.','One window stayed lit to keep watch.'],
  ['All windows lit','Thirteen blocks lit their windows in turn.','From the hill, it looked like a street again.']
 ];
-function stampCity(id){return id>13?epilogues[id-14][0]:id===4?'Leningrad':homeStreets[id][0]}
+function stampCity(id){return id>=PIL.length?epilogues[id-PIL.length][0]:id===reliefPilot?'Leningrad':homeStreets[pilotHome(id)][0]}
 function postArt(n,x,y,w,h,shot=0){
+ // Extra pilots share their block's skyline. The three special paintings follow the original districts.
+ n=n>=PIL.length?originalCastSize+n-PIL.length:pilotHome(n);
  const id=n>=14?[0,4,12][n-14]:n,t=stillMotion?.matches?1.26:T,wet=id===6||id===8,ice=wet?'#aca8b7':'#dadff8';
  const ink='#18172e',gold='#ffd483',white='#fff3c7',sky=postSky(id),r=rng(911+n*301);
  const zz=shot===1&&!stillMotion?.matches?1.17-.16*curve(pt/1.5):1;
@@ -6866,7 +7188,7 @@ function postArt(n,x,y,w,h,shot=0){
  g.restore()
 }
 function storyCard(n,x,y,w,h,archive=false){
- const extra=n>=14,lines=extra?epilogues[n-14].slice(1):stories[n].slice(3);
+ const extra=n>=PIL.length,lines=extra?epilogues[n-PIL.length].slice(1):stories[n].slice(3);
  const cream='#fff8e9',gold='#ffd46b',skyH=h-(archive?89:76);
  if(archive){x+=38;w-=76}
  px(x,y,w,h,'#120f27');
@@ -6915,9 +7237,9 @@ function finalEdition(){
  const paper=city.paper?.split('   /   ').pop()||verdict();
  uiText(unlocked?unlocked+' unlocked':paper,cx,114,22,cream,'center',w-20,500);
  const special=city.afterword>=0&&pt%10>=5;
- storyCard(special?14+city.afterword:pilot,x,132,w,263);
+ storyCard(special?PIL.length+city.afterword:pilot,x,132,w,263);
  const stats=logbook.wins+(logbook.wins===1?' win':' wins')+'  ·  '+logbook.losses+(logbook.losses===1?' retry':' retries')+'  ·  '+logbook.glass+(logbook.glass===1?' window':' windows')+'  ·  '+xp+' XP';
- uiText(city.afterword>=0&&!special?'Secret ending unlocked   /   '+stampCity(14+city.afterword):stats,cx,417,22,city.afterword>=0&&!special?gold:'#bde8ff','center',w-18);
+ uiText(city.afterword>=0&&!special?'Secret ending unlocked   /   '+stampCity(PIL.length+city.afterword):stats,cx,417,22,city.afterword>=0&&!special?gold:'#bde8ff','center',w-18);
  resultAction(cx,473,Math.min(370,w-28),'Main menu');uiTransform(1,0,0,1,0,0)
 }
 
@@ -7300,7 +7622,7 @@ loader.onclick=()=>picker.click();
 function mergeProfile(data){
  const within=(i,max)=>Number.isSafeInteger(i)&&i>=0&&i<max;
  if(!data||data.version!==1||!within(data.xp,1e9)||
- !['achievements','endings','secrets','survival'].every(k=>Array.isArray(data[k])&&data[k].length<=32)||
+ !['achievements','endings','secrets','survival'].every(k=>Array.isArray(data[k])&&data[k].length<=(k==='endings'?PIL.length:32))||
  !data.achievements.every(k=>achievementKeys.includes(k))||!data.endings.every(i=>within(i,PIL.length))||
  (data.bosses!==undefined&&(!Array.isArray(data.bosses)||data.bosses.length>3||!data.bosses.every(i=>within(i,3))))||
  !data.secrets.every(i=>within(i,6))||!data.survival.every(v=>v&&rosterIds.includes(v.id)&&within(v.points,1e10)&&within(v.wins,1e6)))throw Error('invalid');
@@ -7381,7 +7703,7 @@ function openAux(which){
  const heading=s=>line(s,'guideHeader');
  if(which==='medals'){
   line(xp+' XP  ·  '+records.endings.length+'/'+PIL.length+' endings  ·  '+rosterIds.filter(fighterReady).length+'/13 panelki');
-  if(records.endings.length)line(records.endings.map(i=>cast[i][0]).join(' · '));
+  if(records.endings.length)line((records.endings.length>6?'Latest   ·   ':'')+records.endings.slice(-6).map(i=>cast[i][0]).join(' · '));
   if(guestDuel)line('Challenges leave your saved progress unchanged.');else line('Merging saves keeps your best results.');
   if(hasStop(1)){
    const t=stampBook();
@@ -8018,7 +8340,7 @@ function clipFrame(c,i,frames,title){
   q.save();q.translate(x,top+h+103);
   if(flip)q.scale(-1,1);
   box(-60,-60,120,120,flip?pink:ice);
-  q.drawImage(pilots,pi*72,0,72,72,-56,-56,112,112);q.restore();
+  q.drawImage(pilots,pilotX(pi),pilotY(pi,0),72,72,-56,-56,112,112);q.restore();
   caption(shortName(DEFS[id]),x,top+h+204,298,5,flip?pink:ice)
  };
  badge(175,meta.left,meta.pi,false);badge(545,rival,meta.ri,true);
@@ -8396,14 +8718,14 @@ function winArchive(){
  saveTour()
 }
 let album=-1,bookPage=0;
-function volume(){return [...rosterIds,...(records.endings.includes(4)?[4]:[]),...stampBook().secret.map(n=>n+14)]}
+function volume(){return [...rosterIds,...(records.endings.includes(4)?[4]:[]),...records.endings.filter(i=>i>=originalCastSize),...stampBook().secret.map(n=>n+PIL.length)]}
 function browseBook(n){
  const ids=volume();album=ids[(ids.indexOf(album)+n+ids.length)%ids.length];bookPage=0;snd('detent')
 }
 function bookAction(i){
  if(i===9||i===8){album=-1;bookPage=0;showMore=true;moreChoice=0}
  else if(i===10||i===11)browseBook(i===10?-1:1);
- else if(i===14&&records.endings.includes(album)){bookPage=1-bookPage;snd('ui')}
+ else if(i===14&&album<originalCastSize&&records.endings.includes(album)){bookPage=1-bookPage;snd('ui')}
 }
 function bookHit(x,y){
  if(y<95&&x<220)return 9;
@@ -8411,7 +8733,7 @@ function bookHit(x,y){
  return -1
 }
 function bookDraw(){
- const {scale,x,y}=rosterBox(),id=album,who=cast[id],isGuest=id===4,model=isGuest?0:id,info=homeStreets[model];
+ const {scale,x,y}=rosterBox(),id=album,who=cast[id],isGuest=id===4,model=isGuest||id>=PIL.length?0:pilotHome(id),info=homeStreets[model];
  const archive=stampBook(),won=archive.wins.includes(id),master=archive.gold.includes(id),seen=isGuest||won||fighterReady(model);
  const ink='#100e24',cream='#fff7e2',gold='#ffd46b',ice='#89e5f2',mute='#c9c4df',atlas=volume();
  uiTransform(1,0,0,1,0,0);px(0,0,2*viewW,540,ink);uiBox();
@@ -8422,7 +8744,7 @@ function bookDraw(){
  uiChevron(54,39,-1,mute);uiText('Back',70,39,23,cream,'left',119);
  word('DISTRICTS',480,39,4,cream,430);
  uiText((atlas.indexOf(id)+1)+' / '+atlas.length,912,40,25,gold,'right',148);
- if(id>=14||bookPage)storyCard(album,0,84,960,337,true);
+ if(id>=originalCastSize||bookPage)storyCard(album,0,84,960,337,true);
  else{
   const c=isGuest?'Leningrad':info[0],old=isGuest?'USSR':originOf(DEFS[id]);
   const date=isGuest?'Night shift':info[1],t=stillMotion?.matches?1.38:T;
@@ -8447,8 +8769,8 @@ function bookDraw(){
   uiText(isGuest?'Home before breakfast.':master?'Choose Master in Dispatch.':seen?goldTasks[id][0]:'Find this rival on the route.',435,376,22,mute,'left',460,500);
  }
  uiButton(38,437,190,70,'Previous',false,24);
- if(records.endings.includes(id))uiButton(254,437,452,70,bookPage?'District file':'View ending',true,24);
- else uiText(id>=14?'Secret ending':won?'Defeated   ·   '+who[0]:who[0],480,472,24,mute,'center',400);
+ if(id<originalCastSize&&records.endings.includes(id))uiButton(254,437,452,70,bookPage?'District file':'View ending',true,24);
+ else uiText(id>=PIL.length?'Secret ending':id>=originalCastSize?who[1]:won?'Defeated   ·   '+who[0]:who[0],480,472,24,mute,'center',400);
  uiButton(732,437,190,70,'Next',false,24)
 }
 
@@ -8467,7 +8789,7 @@ function continueRun(){
  if(touchMode)beginWide();
  resetRun();clearControls();beginLedger();survival=false;settings=resumeScreen=false;choice=0;
  const r=JSON.parse(JSON.stringify(q));
- city=r.city;stage=r.stage;selected=r.selected;city.hp=Math.min(city.hp,playerFrame(selected).hp);pilot=r.pilot;paint=r.paint;starter=r.starter;build=r.build;logbook=r.stats;lastXP=r.lastXP;unlocked=r.mode==='draft'&&r.unlocked===DEFS[city.foe]?.name?r.unlocked:'';
+ city=r.city;stage=r.stage;selected=r.selected;city.hp=Math.min(city.hp,playerFrame(selected).hp);pilot=pilotFor(selected,r.pilot);paint=r.paint;starter=r.starter;build=r.build;logbook=r.stats;lastXP=r.lastXP;unlocked=r.mode==='draft'&&r.unlocked===DEFS[city.foe]?.name?r.unlocked:'';
  pt=0;cutin=null;hitstop=shake=0;
  // Rebuild the unlock notice before travel or startFight writes a fresh checkpoint.
  prize=r.award&&milestonesText[r.award]?{n:r.award,t:0}:null;
@@ -10509,7 +10831,7 @@ function hud(){
     uiText(!left?'READY':touchMode?'TAP HEAT':padHints()?'RB  /  HEAT':keyLabels.special+'  /  HEAT',start+len/2,41,20,base,'center',len-12,700)
    }else{
     const ink=left?'YOU':PIL[id].nm;
-    const labelWidth=left?45:id===reliefPilot?152:90;
+    const labelWidth=left?45:Math.max(90,ink.length*13);
     uiText(ink,left?start:start+len,41,20,cream,left?'left':'right',labelWidth,700);
     const gap=labelWidth+12,ew=len-gap,ex=start+(left?gap:0);
     px(ex,38,ew,7,'#4c4356');
@@ -10671,7 +10993,7 @@ function roundIntro(){
  panel(.52);
  const headerWidth=Math.max(250,span-2*(menuBtn.offsetWidth+25)*w/cv.clientWidth);
  const place=homeStreets[venue][1];
- const match=en.rivalScar||en.streetStory?.loss?'Rematch':en.streetStory&&!en.streetStory.played&&!en.d.boss?'Old friends':city&&rivalIndex[pilot]===en.d.boss?'Rival':en.d.boss?'Boss':city?(city.elite?'Elite ':'Stop ')+stage:(survival?'Wave ':'Round ')+stage;
+ const match=en.rivalScar||en.streetStory?.loss?'Rematch':en.streetStory&&!en.streetStory.played&&!en.d.boss?'Old friends':city&&rivalIndex[pilotHome(pilot)]===en.d.boss?'Rival':en.d.boss?'Boss':city?(city.elite?'Elite ':'Stop ')+stage:(survival?'Wave ':'Round ')+stage;
  const scene=match+'   ·   '+place+(city?'   ·   '+fightName(localSky()):'');
  px(0,0,w,88,'#110f25c9');
  uiText(scene,cx,46,28,cream,'center',headerWidth,700);
@@ -10687,7 +11009,7 @@ function roundIntro(){
   const d=side<0?pl.d:en.d,id=side<0?playerPilot():localPilot();
   const x=cx+side*(gap-(1-k)*Math.min(54,span*.05)),limit=Math.min(382,span*.37);
   const home=homeLabel(frameId(d));
-  const title=cast[id][0]+'  ·  '+(id===reliefPilot?reliefHome:home);
+  const title=cast[id][0]+'  ·  '+home;
   portrait(x-size/2,209-size/2,size,id,side>0);
   uiText(title,x,110,24,side>0?'#ffc9df':'#bde8ff','center',limit);
   word(shortName(d),x,312,4,cream,limit)
