@@ -2719,6 +2719,8 @@ styles[5]={jab:8,hook:18,tempo:.86,range:720,move:'OVERTIME'};
 // Index 4 is an internal base mesh and never enters the roster.
 const rosterIds=[0,1,2,3,5,6,7,8,9,10,11,12,13];
 const challengeStops=[4,8,12,3,7,9,11,1,5];
+// Both secret districts for each leg belong on its rival stop.
+const campaignChallenges=[4,8,12,3,7,11,11,3,7];
 const fightingStyles=[
  [119,209,1.04,7,16,0.98,265,'Launcher','Tight jab and twin shove','UPLIFT','Uplift launches with both fists.'],
  [130,193,1.09,7,17,0.89,530,'Counter','High feint and looping hook','HEAT SINK','Heat Sink steals enemy heat.'],
@@ -2755,7 +2757,7 @@ function fighterReady(id){
 }
 function unlockHint(id){
  if(id<4)return (id===3?'Reach stop ':'Clear stop ')+fighterStops[id]+' to unlock it.';
- const place='Beat '+shortName(DEFS[id])+' at stop '+challengeStops[id-5];
+ const place='Beat '+shortName(DEFS[id])+' at stop '+campaignChallenges[id-5];
  return id>=8&&!hasStop(8)?'Clear stop 8, then '+place.toLowerCase()+'.':place+'.'
 }
 function framePortrait(x,y,size,id){
@@ -2954,7 +2956,7 @@ function moveRivet(f,o,dt){
  }else if(b.travel>=420)f.rivet=null
 }
 function perkFX(f){
- if(f.wild===3)coilStreet(f);
+ if(f.wild===3)coilStreet(f);else if(f.wild>=7)streetSignal(f);
  if(f.rivet&&!shot&&phase==='fight'){
   const b=f.rivet,x=Math.round(sxWorld(b.x)),y=Math.round(groundY-b.h*zoom),d=b.dir;
   bg.fillStyle='#ff752b';bg.fillRect(x-18*d,y,17*d,1);
@@ -4867,10 +4869,751 @@ function wildModel(kind){
   [.71,140,127,'#52b9ad','#8cfbff'],
   [.69,164,132,'#447ee5','#aaf5ff'],
   [.73,168,144,'#bc604f','#ffb76a'],
-  [.76,178,152,'#bf8153','#ffcc65']
+  [.76,178,152,'#bf8153','#ffcc65'],
+  [.70,136,127,'#f1af45','#ff5746'], [.73,179,128,'#d9443d','#ffe978'], [.75,134,157,'#7ebcad','#ffcf69'],
+  [.73,173,136,'#a84332','#ff9233'], [.75,166,140,'#4e8cbb','#92f7ff'], [.77,183,159,'#b3b3cf','#b0ffef'],
+  [.72,154,132,'#22989f','#7dffed'], [.72,151,154,'#f2a138','#ffe36f'], [.71,123,164,'#e95149','#fff1a7'],
+  [.74,160,139,'#3470ae','#74eaff'], [.77,183,134,'#9b4356','#ffab61'], [.73,161,165,'#318ba8','#75e9ff'],
+  [.72,148,134,'#9748ba','#ffbb7a'], [.74,166,173,'#d4993c','#ffe77d'], [.74,178,143,'#267ea7','#a1f4ff'],
+  [.73,165,144,'#78b3ce','#bbfeff'], [.72,162,136,'#388473','#ffc15d'], [.73,169,144,'#c54231','#ffe595']
  ][kind-1];
  return {wild:kind,playerId:0,s,bw,bh,rows:2,cols:5,
   c:{face,lit,side:'#545a71',limb:'#abb3c4',limbS:'#656783',win:'#36344f'}}
+}
+// The factory district's signals, presses and turbines share the same
+// solid masonry as the first neighbourhood. Moving pieces have local pivots.
+function heatShack(kind,slab){
+ const sides=[-1,1],ink=0x171632,iron=0x373950,steel=0x7584a4,ice=0x9ec4df,
+       snow=0xe6f8ff,cream=0xffe6ac,amber=0xffac23,red=0xe72f28;
+ const pair=(x,y,z,w,h,d,c,r=0,m='wall')=>{
+  for(const s of sides)slab(x,y,z*s,w,h,d,c,r,m)
+ };
+ function disk(x,y,z,r,c,m='wall'){
+  pair(x,y,z,r*2,r,3,c,0,m);pair(x,y,z,r,r*2,3,c,0,m);
+  pair(x,y,z,1.61*r,1.61*r,3,c,0,m)
+ }
+ function roof(x,y,w,d,c){
+  slab(x,y,0,w,10,d,c);slab(x,y+7,0,w+3,7,d+3,snow);
+  slab(x-w*.18,y+12,-3,w*.48,5,d*.88,snow)
+ }
+ function steam(lanes,n){
+  for(const side of lanes)for(let j=0;j<n;j++){
+   const m='hPuff'+side+'_'+j;
+   slab(0,0,0,29,13,16,snow,0,m);slab(-3,2,0,18,21,15,snow,0,m);
+   slab(11,5,0,14,10,12,snow,0,m)
+  }
+ }
+ if(kind===7){
+  // Signal box. The crossing arm swings down as the two red lamps alternate.
+  const mustard=0xee8a21,yellow=0xffca41,russet=0x843825;
+  slab(0,50,0,136,78,78,russet);
+  for(let i=0;i<5;i++)slab(0,21+i*12,0,138,10,80,i%2?mustard:0xef9d2a);
+  slab(0,16,0,148,13,88,iron);
+  for(const s of sides){
+   slab(68*s,47,0,7,50,86,yellow);
+   for(let j=0;j<3;j++)slab(72*s,40+9*j,0,4,4,50,russet);
+   pair(s*51,43,43,18,36,6,ink);pair(s*51,44,47,11,22,4,0x5384a7)
+  }
+  slab(0,94,0,143,45,86,ink);
+  for(let i=-2;i<=2;i++){
+   pair(28*i,94,44,23,34,4,0x276493);
+   pair(28*i,101,47,23,20,3,cream,0,'hCab');
+   pair(28*i-4,85,47,6,13,3,ice,-.5);
+   pair(28*i,94,49,22,3,3,iron)
+  }
+  for(const s of sides)for(let j=-1;j<=1;j++)slab(s*73,94,j*27,4,31,21,cream,0,'hCab');
+  slab(0,73,0,152,6,97,yellow);
+  roof(0,119,164,101,iron);
+  slab(-50,132,0,22,34,40,ink);
+  // Counterweighted blade pivots above the roofline.
+  pair(46,0,0,119,16,18,ink,0,'hGate');
+  for(let j=0;j<7;j++)slab(-3+j*16,0,0,16,12,22,j%2?snow:red,0,'hGate');
+  slab(-50,137,0,13,13,30,amber,Math.PI/4);
+  pair(0,45,45,72,37,8,ink);
+  for(const s of sides){
+   disk(s*18,45,51,14,0x602635);
+   disk(s*18,45,54,10,red,'hRed'+s)
+  }
+  // Railway crossbuck sits behind the semaphore.
+  slab(-54,165,-21,8,81,9,iron);
+  for(const s of sides){
+   slab(-54,189,-20,61,12,9,red,s*.6);
+   slab(-54,189,-20,52,6,12,snow,s*.6)
+  }
+ }else if(kind===8){
+  // Tram depot. Brick piers frame the headlamps of a tram under its arched bay.
+  const brick=0xab442e,tile=0xf07646,blue=0x21749c;
+  slab(0,65,0,178,105,73,brick);
+  for(const s of sides){
+   for(let j=0;j<7;j++){
+    pair(79*s,20+j*15,39,19,12,9,j%2?tile:0xc45433);
+    slab(s*90,20+j*15,0,4,11,72,j%2?0xa73c24:tile)
+   }
+   slab(s*78,17,0,31,14,93,iron);
+   pair(69*s,67,48,9,98,8,cream);
+   pair(80*s,70,50,12,31,8,ink);pair(80*s,71,55,7,21,4,amber,0,'hLights');
+   slab(s*66,125,0,54,13,94,iron,-s*.55);
+   slab(s*66,132,0,55,8,96,snow,-s*.55)
+  }
+  roof(0,138,93,93,iron);
+  slab(0,123,0,90,25,82,brick);
+  pair(0,65,43,131,102,12,ink);
+  pair(0,113,44,110,24,10,ink);
+  pair(0,66,50,111,86,10,red);
+  pair(0,82,54,111,53,8,cream);
+  pair(0,109,55,92,11,6,cream);
+  pair(0,66,60,112,7,5,red);
+  for(const s of sides){
+   pair(25*s,85,59,46,29,4,ink);pair(25*s,85,62,40,23,4,blue);
+   pair(25*s-7,86,65,6,24,3,ice,-.52);
+   pair(25*s+3,86,66,3,24,2,ice,-.52);
+   disk(34*s,46,57,13,ink);disk(34*s,46,60,9,amber,'hLights');
+   pair(s*23,26,57,48,8,8,steel,s*.12)
+  }
+  pair(0,45,57,18,18,3,cream,Math.PI/4);pair(0,45,59,9,9,3,brick,Math.PI/4);
+  pair(0,19,56,120,11,10,ink);pair(0,17,62,34,12,8,steel);
+  pair(0,117,55,42,19,8,ink);pair(0,117,60,31,7,3,amber,0,'hLights');
+  // Pantograph rises as the tram takes current.
+  slab(0,153,0,67,10,37,steel);
+  for(const s of sides)for(const t of sides)slab(s*21,23+t*11,0,52,7,9,0xc43923,-s*t*.55,'hPan');
+  slab(0,47,0,79,6,14,ink,0,'hPan');slab(0,51,0,75,3,13,cream,0,'hPan')
+ }else if(kind===9){
+  // Copper clock tower. A pair of hands wind to twelve above the swinging bell.
+  const teal=0x117d77,mint=0x61d2ad,stone=0xd4ae83;
+  slab(0,81,0,119,136,79,stone);
+  slab(0,19,0,137,14,93,iron);
+  pair(0,50,42,77,52,7,ink);
+  for(const s of sides){
+   const x=s*53;
+   pair(x,50,43,11,54,6,cream);pair(x,54,47,5,43,4,teal);
+   slab(s*61,77,0,6,106,38,teal);
+   for(const z of [-11,0,11])slab(s*65,74,z,5,89,6,mint)
+  }
+  slab(0,77,0,134,9,91,teal);
+  pair(0,-17,48,32,28,5,amber,0,'hBell');
+  pair(0,-30,49,46,10,6,amber,0,'hBell');
+  pair(0,-37,49,12,10,6,cream,0,'hBell');
+  pair(0,-19,52,31,4,5,cream,0,'hBell');
+  slab(0,117,0,125,76,82,teal);
+  for(const s of sides)pair(55*s,118,43,8,76,7,mint);
+  disk(0,116,44,48,ink);disk(0,116,47,43,amber);
+  disk(0,116,50,38,ink);disk(0,116,53,34,cream,'hDial');
+  for(let i=0;i<12;i++){
+   const t=i*Math.PI/6;
+   pair(28*Math.sin(t),116+28*Math.cos(t),56,i%3?4:6,i%3?5:10,3,ink,-t)
+  }
+  pair(0,12,59,5,30,4,ink,0,'hMinute');pair(0,9,61,7,21,4,ink,0,'hHour');
+  disk(0,116,64,5,red);
+  roof(0,161,142,95,ink);
+  for(let j=0;j<5;j++){
+   const w=121-22*j;
+   slab(0,171+j*8,0,w,10,69-11*j,j%2?teal:0x159388);
+   pair(0,174+j*8,35-5.5*j,w,3,3,mint)
+  }
+  slab(0,213,0,13,13,15,amber,Math.PI/4)
+ }else if(kind===10){
+  // Foundry. A sawtooth roof, striped stack and a ladle tipping into the hearth.
+  const oxide=0x873028,fire=0xff5523;
+  slab(0,61,0,171,97,82,oxide);
+  for(const s of sides){
+   for(let j=0;j<6;j++){
+    slab(s*86,23+j*15,0,4,12,80,j%2?0x9b3b2a:0xbf4327);
+    pair(s*69,23+j*15,43,27,11,4,j%2?0xd0592e:0xba3e21)
+   }
+   pair(51*s,63,45,9,91,8,iron);pair(51*s,63,49,4,89,5,steel);
+   pair(68*s,64,48,19,53,5,ink);
+   for(let j=0;j<3;j++)pair(68*s,49+15*j,51,13,10,4,amber,0,'hMelt')
+  }
+  slab(0,15,0,178,13,94,ink);
+  for(let j=-1;j<=1;j++){
+   const x=57*j;
+   slab(x,114,0,54,14,82,iron);
+   slab(x+16,126,0,22,16,80,fire,0,'hMelt');
+   slab(x+26,128,0,7,32,85,iron);
+   slab(x,128,0,66,10,96,ink,.5);
+   slab(x,134,0,66,5,98,snow,.5)
+  }
+  slab(-62,149,-9,26,96,32,oxide);
+  for(let j=0;j<3;j++)slab(-62,149+18*j,-9,27,9,33,cream);
+  slab(-62,196,-9,33,10,39,ink);slab(-62,202,-9,34,4,39,fire,0,'hMelt');
+  pair(0,65,43,95,87,6,ink);
+  pair(0,32,49,88,14,8,amber,0,'hMelt');
+  for(let j=-3;j<=3;j++)pair(j*13,33,54,5,19,5,iron);
+  pair(0,24,54,98,7,9,steel);
+  pair(16,0,51,10,32,5,fire,0,'hStream');
+  pair(0,0,54,51,36,6,steel,0,'hLadle');
+  pair(0,-16,55,39,10,7,iron,0,'hLadle');
+  pair(0,16,55,62,9,9,amber,0,'hLadle');
+  pair(0,1,59,42,21,5,oxide,0,'hLadle');
+  disk(0,0,64,8,cream,'hLadle');
+  for(let j=0;j<4;j++)slab(0,0,0,5,9,6,fire,0,'hSpark'+j)
+ }else if(kind===11){
+  // The boiler plant vents pressure through four bright exhausts.
+  const navy=0x15426a,aqua=0x45dce6,blue=0x1d7fbd;
+  slab(0,65,0,161,106,74,navy);
+  slab(0,17,0,172,14,87,iron);
+  for(const s of sides){
+   const x=s*57;
+   slab(x,92,0,50,134,88,blue);slab(x,91,0,33,153,77,blue);
+   pair(x-7,96,45,8,112,3,aqua);
+   for(let i=0;i<3;i++){
+    slab(x,36+53*i,0,55,10,92,iron);
+    slab(x,39+53*i,0,56,4,94,ice)
+   }
+   slab(x,167,0,24,28,28,steel);
+   slab(x,177,0,36,8,36,ink);
+   slab(x,182,0,37,5,37,aqua,0,'hSteam');
+   slab(82*s,109,0,9,22,28,iron);
+   slab(90*s,109,0,12,27,32,steel);
+   slab(97*s,109,0,5,20,22,aqua,0,'hSteam');
+   pair(s*28,82,44,10,119,11,amber);
+   pair(s*28,121,45,16,8,14,iron);
+   pair(s*28,47,45,16,8,14,iron)
+  }
+  roof(0,135,80,84,navy);pair(0,112,41,43,46,6,ink);
+  for(let j=0;j<4;j++)pair(0,99+10*j,46,35,5,4,aqua,0,'hSteam');
+  disk(0,66,50,43,ink);disk(0,66,53,39,cream);
+  disk(0,66,56,35,navy);disk(0,66,59,30,aqua,'hSteam');
+  for(let j=0;j<3;j++)pair(0,0,62,8,63,5,red,j*Math.PI/3,'hValve');
+  disk(0,66,65,13,red);disk(0,66,68,6,cream);steam(sides,3)
+ }else if(kind===12){
+  // Hyperbolic cooling tower, built from stepped concrete rings and braced pylons.
+  const violet=0x584c89,mint=0x70ffe4;
+  slab(0,22,0,182,21,94,iron);slab(0,39,0,146,34,76,ink);
+  pair(0,39,40,132,19,4,mint,0,'hCool');
+  for(let j=-2;j<=2;j++)for(const s of sides)pair(j*32,39,47,7,34,7,ice,s*.56);
+  slab(0,54,0,183,12,102,violet);
+  const widths=[178,165,153,143,134,128,123,120,118,118,121,126,134,145];
+  widths.forEach((w,i)=>{
+   const y=63+10*i,d=76+(w-118)*.36;
+   const band=i===9||i===10||i===13;
+   slab(0,y,0,w,11,d,band?red:i%2?0x9c9cbc:0xbdb9ce);
+   for(const s of sides){
+    pair(s*w*.416,y,d/2,11,10,3,band?0xb53a3e:steel);
+    pair(s*w*.302,y,d/2,5,10,3,band?0xff7963:ice)
+   }
+  });
+  slab(0,200,0,158,9,102,violet);
+  slab(0,206,0,159,5,103,snow);
+  slab(0,210,0,142,5,88,mint,0,'hCool');
+  disk(0,108,49,43,ink);disk(0,108,53,39,violet);
+  disk(0,108,57,35,mint,'hCool');
+  for(let j=0;j<4;j++){
+   const t=j*Math.PI/2;
+   pair(18*Math.sin(t),18*Math.cos(t),61,17,25,5,ink,-t-.36,'hFan')
+  }
+  disk(0,108,65,10,iron);disk(0,108,68,6,cream);
+  steam(sides,3)
+ }
+}
+function heatAnimation(f,a,k,still){
+ const t=still?0:f.t;
+ if(a.hGate){
+  a.hGate.position.set(-50,137,0);a.hGate.rotation.z=.63*(1-k);
+  a.hCab.emit=color32(255,172+70*k,63+94*k);
+  for(const s of [-1,1])a['hRed'+s].emit=k>.85||s*Math.cos(t*9)>0?color32(255,52+76*k,39):color32(103,21,40)
+ }else if(a.hPan){
+  a.hLights.emit=color32(255,178+77*k,34+175*k);
+  a.hPan.position.y=153;a.hPan.scale.y=.74+.45*k
+ }else if(a.hDial){
+  a.hDial.emit=color32(255,222-112*k,134-80*k);
+  a.hMinute.position.y=a.hHour.position.y=116;
+  a.hMinute.rotation.z=(1-k)*(-1+.08*Math.sin(t*2));
+  a.hHour.rotation.z=(1-k)*1.14;
+  a.hBell.position.y=72;a.hBell.rotation.z=(.1+k*.59)*Math.sin(t*13)
+ }else if(a.hMelt){
+  a.hMelt.emit=color32(255,78+142*k,25+53*k);
+  const pour=.21+.79*k;
+  a.hLadle.position.set(-10,76,0);a.hLadle.rotation.z=-.19-.99*k;
+  a.hStream.position.y=39+16*pour;a.hStream.scale.y=pour;a.hStream.emit=a.hMelt.emit;
+  for(let j=0;j<4;j++){
+   const q=(t*1.6+j/4)%1,m=a['hSpark'+j];
+   m.visible=!f.wildDown&&q<.89;m.position.set(-62+(j-2)*q*12,203+q*(18+22*k),0);
+   m.scale.setScalar(1-q*.69);m.emit=color32(255,190-91*q,43)
+  }
+ }else if(a.hSteam||a.hCool){
+  const cool=!!a.hCool;
+  if(cool){
+   a.hFan.position.y=108;a.hFan.rotation.z=t*1.4+k*3.1;
+   a.hCool.emit=color32(55+177*k,205+50*k,192+61*k)
+  }else{
+   a.hValve.position.y=66;a.hValve.rotation.z=k*2.9;
+   a.hSteam.emit=color32(49+166*k,168+77*k,233+22*k)
+  }
+  for(const s of [-1,1])for(let j=0;j<3;j++){
+   const m=a['hPuff'+s+'_'+j],q=(t*(cool?.64:1.04)+j/3+(s>0?.17:0))%1;
+   m.visible=!f.wildDown&&f.st!=='caught';
+   m.position.set(s*((cool?24:57)+q*q*19)+Math.sin(q*7)*6,(cool?211:183)+q*(44+24*k),0);
+   const v=Math.max(.02,Math.min(1,6*q,5*(1-q))*(.67+.46*q+.39*k));
+   m.scale.set(v*(cool?2:1),v*(cool?1.32:1),v);m.emit=color32(190-69*q+38*k,219-63*q+24*k,245-39*q)
+  }
+ }
+}
+// The waterfront. Keep the signs on both faces and the machinery on actual pivots.
+function portShack(kind,slab){
+ const sides=[-1,1],ink=0x171933,iron=0x3e4567,steel=0x808cac,ice=0x9ec4e2,snow=0xeaf8ff,
+       coral=0xea4242,rust=0x902d42,navy=0x143457,blue=0x1e678e,sea=0x11a5af,glass=0x72f4ec,
+       brass=0xf49b33,gold=0xffd065,cream=0xffe6c1;
+ const front=(x,y,z,w,h,d,c,r=0,m='wall')=>{
+  for(const s of sides)slab(x*s,y,z*s,w,h,d,c,r*s,m)
+ };
+ // Three stepped widths suggest a round tank without smoothing its edges.
+ function drum(y,w,h,d,c,m='wall'){
+  slab(0,y,0,w,h,d*.54,c,0,m);
+  slab(0,y,0,w*.81,h,d*.82,c,0,m);
+  slab(0,y,0,w*.55,h,d,c,0,m)
+ }
+ function disc(x,y,z,r,c,m='wall'){
+  front(x,y,z,r*2,r,3,c,0,m);front(x,y,z,r,r*2,3,c,0,m);
+  front(x,y,z,r*1.6,r*1.6,3,c,0,m)
+ }
+ if(kind===13){
+  // Fish stall on the frozen quay. Individually iced boxes sit on a slatted counter.
+  slab(0,62,0,151,98,80,navy);slab(0,25,0,160,29,89,sea);
+  slab(0,17,0,161,9,91,blue);
+  front(0,72,41,131,62,5,ink);front(0,74,45,124,49,4,brass,0,'pShop');
+  for(const x of [-65,-23,23,65])front(x,74,48,6,56,6,blue);
+  for(const x of [-46,0,46]){
+   front(x,71,48,36,6,3,rust);
+   front(x,48,52,43,22,22,ink);front(x,48,63,38,16,5,0xb85a35);
+   front(x,52,66,39,4,3,brass);front(x,59,54,41,6,17,snow);
+   for(let j=-1;j<2;j++)front(x+j*11,63,56,7,10+3*(j===0),11,j?sea:coral,-.48)
+  }
+  for(const s of sides){
+   slab(76*s,69,0,6,76,80,sea);
+   for(let j=-2;j<=2;j++)slab(80*s,71,j*14,4,58,8,blue)
+  }
+  slab(0,34,0,169,8,133,ink);slab(0,39,0,167,5,134,cream);
+  slab(0,110,0,177,22,121,blue);
+  for(let j=-6;j<=6;j++){
+   const h=j%2?25:31;
+   slab(j*13,120-h/2,0,13,h,125,j%2?sea:cream);
+   front(j*13,120-h,62,10,5,4,j%2?sea:cream)
+  }
+  slab(0,123,0,182,7,130,navy);slab(0,129,0,184,6,131,snow);
+  slab(-45,133,9,80,5,86,snow);
+  for(const x of [-40,40])slab(x,140,0,7,24,7,iron);
+  // A red enamel salmon sign bobs on its two springs.
+  const fish=(x,y,w,h,c,z=0,m='pFish')=>{
+   if(!z)slab(x,y,0,w,h,13,c,0,m);
+   else for(const s of sides)slab(x,y,s*z,w,h,3,c,0,m)
+  };
+  fish(6,165,99,26,ink);fish(6,165,72,42,ink);fish(-15,187,27,13,ink);
+  fish(-48,165,24,25,ink);fish(-61,165,15,44,ink);
+  fish(6,165,90,17,coral,8);fish(6,165,64,33,coral,8);fish(-15,185,20,8,coral,8);
+  fish(-48,165,20,14,coral,8);fish(-60,165,8,34,coral,8);
+  fish(1,155,53,9,cream,11);fish(-7,178,38,5,cream,11);
+  fish(30,170,11,11,ink,11);fish(32,172,4,4,snow,14);
+  fish(8,165,6,22,cream,12,'pFin');fish(-5,164,5,17,cream,12,'pFin')
+ }else if(kind===14){
+  // A lattice jib and striped counterweight balance the hook on opposite ends.
+  slab(0,26,0,152,29,87,ink);slab(0,38,0,157,13,90,brass);
+  for(let j=-4;j<=4;j++)front(j*16,24,44,8,13,4,gold,-.51);
+  slab(0,52,0,119,15,81,iron);
+  for(const x of [-47,47])slab(x,78,0,17,66,64,brass);
+  front(0,78,34,89,11,9,brass,.55);front(0,78,32,89,11,9,gold,-.55);
+  slab(-14,110,0,131,16,87,ink);slab(-14,119,0,135,9,91,brass);
+  slab(-51,140,0,54,36,79,iron);slab(-51,145,0,55,12,81,coral);
+  slab(-51,161,0,57,7,83,snow);
+  slab(4,148,0,55,52,68,brass);front(6,153,35,43,34,5,ink);
+  front(6,153,38,35,27,3,glass,0,'pCab');front(3,153,41,5,29,3,navy);
+  slab(4,175,0,63,8,78,iron);slab(4,181,0,64,6,80,snow);
+  // Against the sky the truss reads even on a small HUD tile.
+  const slope=.48,cs=Math.cos(slope),sn=Math.sin(slope);
+  const boom=(u,v,z,w,h,d,c,r=0)=>slab(22+u*cs-v*sn,135+u*sn+v*cs,z,w,h,d,c,r+slope);
+  for(const s of sides){
+   boom(66,14*s,0,143,8,26,s>0?gold:brass);
+   for(let j=0;j<6;j++)boom(10+j*22,0,s*9,6,38,7,j%2?brass:gold,j%2?.68:-.68)
+  }
+  boom(64,20,0,140,6,27,snow);
+  slab(136,194,0,22,18,29,iron);slab(136,205,0,19,7,24,coral,0,'pFlare');
+  for(const s of sides){
+   slab(54,181,s*10,184,4,4,ink,.18);
+   slab(s*5,0,0,3,76,5,ink,0,'pRope')
+  }
+  // Hook coordinates are local to the moving pulley.
+  const hook=(x,y,w,h,d,c,r=0)=>slab(x,y,0,w,h,d,c,r,'pHook');
+  hook(0,0,31,23,23,ink);hook(0,0,28,16,25,brass);
+  for(const x of [-8,5])hook(x,0,6,16,26,ink,-.48);
+  hook(0,-18,8,17,10,steel);hook(-6,-28,20,8,10,ink);
+  hook(-15,-23,8,15,10,iron);hook(-14,-16,7,6,10,snow)
+ }else if(kind===15){
+  // Red and white banded lighthouse. The lantern's reflector turns behind the cage.
+  drum(24,128,26,92,iron);drum(39,122,8,91,ice);
+  for(let j=0;j<5;j++)drum(53+j*22,113-j*11,22,86-j*8,j%2?coral:cream);
+  for(const y of [65,109,153])drum(y,116-(y-65)/4,4,89-(y-65)/5,rust);
+  front(0,58,44,31,40,5,ink);front(0,58,47,22,35,4,navy);
+  front(6,56,50,5,5,4,gold);front(0,78,46,37,5,10,snow);
+  for(let j=0;j<2;j++){
+   const y=95+37*j,z=37-6*j;
+   disc(0,y,z,13,navy);disc(0,y,z+3,8,gold,'pWindow')
+  }
+  drum(152,115,13,85,navy);drum(160,119,5,88,snow);
+  drum(174,65,21,59,coral);drum(184,85,8,68,ink);
+  for(const x of [-54,-28,0,28,54])front(x,171,44,4,21,4,iron);
+  front(0,181,44,114,4,5,iron);
+  drum(202,71,31,55,brass,'pLens');
+  front(0,202,29,12,29,2,snow,0,'pBeam');
+  for(const x of [-30,-13,13,30])front(x,202,31,4,32,4,navy);
+  drum(220,95,9,76,rust);drum(227,74,7,60,coral);
+  drum(233,54,6,41,snow);drum(238,29,5,21,snow);
+  slab(0,246,0,7,15,8,ink);slab(0,253,0,11,7,12,gold)
+ }else if(kind===16){
+  // Cobalt pump hall and two return pipes. The impeller is mounted clear of the face.
+  slab(0,68,0,151,111,85,navy);slab(0,22,0,170,20,94,iron);
+  slab(0,80,0,154,90,88,blue);
+  for(const s of sides){
+   const x=s*61;
+   front(x,76,47,21,79,6,ink);front(x,76,51,13,70,3,navy);
+   front(x,0,54,12,63,3,glass,0,'pLevel');
+   for(let j=0;j<4;j++)front(x+6,53+14*j,56,7,3,3,snow);
+   slab(s*83,99,0,19,120,31,sea);slab(s*91,98,0,5,118,20,glass);
+   for(const y of [50,91,143])slab(s*83,y,0,25,10,36,iron);
+   slab(s*66,157,0,51,21,31,sea);slab(s*65,168,0,52,5,33,snow);
+   slab(s*49,145,0,20,29,29,sea)
+  }
+  slab(0,126,0,162,9,99,ink);slab(0,134,0,164,8,101,snow);
+  slab(0,146,0,65,18,53,navy);slab(0,156,0,71,7,56,ice);
+  for(let j=-2;j<=2;j++)front(j*12,146,28,7,10,4,glass,0,'pPump');
+  disc(0,75,47,48,ink);disc(0,75,50,44,ice);disc(0,75,53,39,navy);
+  for(let j=0;j<6;j++){
+   const t=Math.PI*j/3;
+   for(const s of sides)slab(Math.cos(t)*21,Math.sin(t)*21,56*s,31,12,4,0x68e8ef,t+.38,'pRotor')
+  }
+  disc(0,75,60,14,iron);disc(0,75,63,9,gold)
+ }else if(kind===17){
+  // Ship's bow locked between the two caissons. The striped fenders thrust forward.
+  slab(0,22,0,184,22,90,iron);slab(0,33,0,187,8,92,steel);
+  for(let j=0;j<5;j++){
+   slab(0,43+14*j,0,73+j*17,14,78,j<2?rust:navy)
+  }
+  slab(0,65,0,111,7,82,coral);slab(0,108,0,151,10,83,cream);
+  slab(0,126,0,92,26,65,ice);slab(0,139,0,100,7,72,ink);
+  slab(0,145,0,103,7,74,snow);
+  for(let j=-2;j<=2;j++)front(j*17,128,34,13,13,4,gold,0,'pBridge');
+  slab(-19,161,0,29,32,32,coral);slab(-19,173,0,32,11,35,ink);
+  slab(-19,181,0,34,6,35,snow);slab(17,167,0,6,48,6,iron);
+  slab(33,183,0,29,14,6,coral);slab(17,193,0,9,6,9,cream);
+  for(const s of sides){
+   const x=78*s;
+   slab(x,83,0,31,102,94,rust);slab(x,93,0,32,22,96,coral);
+   slab(x,127,0,38,16,98,iron);slab(x,138,0,39,7,100,snow);
+   front(x,118,49,21,10,5,gold,0,'pDocks');
+   for(let j=0;j<3;j++)front(x,46+j*23,49,23,9,5,cream,s*.46);
+   disc(41*s,87,41,10,ink);disc(41*s,87,44,6,ice);
+   // White anchor on the hull.
+   front(14*s,64,45,33,6,4,cream,.41*s);
+   front(26*s,71,45,10,10,4,cream,.79);
+   front(47*s,44,56,23,52,14,ink,0,'pBuffer');
+   for(let j=0;j<3;j++)front(47*s,29+15*j,64,21,8,4,brass,-.39,'pBuffer')
+  }
+  disc(0,100,45,10,cream);disc(0,100,48,5,navy);
+  front(0,76,45,7,37,4,cream);front(0,86,45,33,6,4,cream)
+ }else if(kind===18){
+  // Elevated water tank. Open crossbraces frame a visible rising main.
+  slab(0,21,0,149,20,92,navy);slab(0,32,0,150,6,93,ice);
+  slab(0,66,0,35,71,29,blue);front(0,65,16,12,62,5,glass,0,'pMain');
+  for(const s of sides){
+   front(s*54,68,31,15,83,15,rust,s*.19);
+   front(s*55,68,39,5,79,3,coral,s*.19);
+   front(0,67,26+s*5,126,8,7,steel,s*.56);
+   front(s*55,40,32,26,12,23,iron)
+  }
+  drum(103,125,17,79,iron);drum(115,155,12,94,blue);
+  drum(126,176,12,107,navy);drum(130,179,6,109,ice);
+  drum(161,166,57,101,sea);
+  for(const x of [-68,-51,51,68]){
+   front(x,160,42,13,57,5,navy);
+   front(x,0,45,9,47,4,glass,0,'pTank')
+  }
+  drum(193,178,12,107,navy);drum(201,184,6,113,snow);
+  for(let j=0;j<4;j++){
+   drum(207+j*8,158-j*32,8,95-j*19,j===0?ice:snow)
+  }
+  drum(239,42,10,35,iron);drum(246,46,5,37,snow);
+  // Lit water-drop crest on both faces of the tank.
+  disc(0,162,53,36,navy);disc(0,162,56,31,ice);
+  disc(0,162,59,26,blue);disc(0,155,62,14,glass,'pDrop');
+  front(0,165,62,21,21,3,glass,.785,'pDrop');
+  front(0,175,62,9,9,3,glass,.785,'pDrop');front(-7,155,65,5,9,3,snow)
+ }
+}
+function portAnimation(f,a,k,still){
+ const t=still?0:f.t;
+ if(a.pShop){
+  a.pShop.emit=color32(244,161+68*k,75+52*k);
+  a.pFish.position.y=a.pFin.position.y=2*Math.sin(t*5)+6*k;
+  a.pFin.emit=color32(255,217+38*k,128+120*k)
+ }else if(a.pHook){
+  const reach=70-44*k;
+  a.pRope.position.set(136,188-reach*.5,0);a.pRope.scale.y=reach/76;
+  a.pHook.position.set(136,188-reach,0);
+  a.pHook.rotation.z=still?0:.19*Math.sin(t*4);
+  a.pCab.emit=color32(82+170*k,190+50*k,244-146*k);
+  a.pFlare.emit=color32(255,54+192*k,52+94*k)
+ }else if(a.pLens){
+  a.pBeam.position.x=still?0:Math.sin(t*4+k*3)*22;
+  a.pBeam.emit=color32(255,255,235);
+  a.pLens.emit=color32(255,146+103*k,45+143*k);
+  a.pWindow.emit=color32(255,200+40*k,103+103*k)
+ }else if(a.pRotor){
+  a.pRotor.position.y=75;a.pRotor.rotation.z=t*1.9+k*4.5;
+  a.pRotor.emit=color32(76+168*k,193+62*k,231+24*k);
+  a.pLevel.scale.y=.21+.79*k;a.pLevel.position.y=44+31.5*a.pLevel.scale.y;
+  a.pLevel.emit=a.pPump.emit=color32(74+169*k,241,255)
+ }else if(a.pDocks){
+  a.pBridge.emit=color32(255,175+66*k,69+86*k);
+  a.pDocks.emit=color32(255,69+181*k,33+105*k);
+  a.pBuffer.scale.z=1+.22*k
+ }else if(a.pDrop){
+  const pulse=still?0:.5+.5*Math.sin(t*3);
+  a.pTank.scale.y=.25+.68*k+.07*pulse;
+  a.pTank.position.y=137+23.5*a.pTank.scale.y;
+  a.pTank.emit=a.pMain.emit=color32(50+159*k,190+61*k,255);
+  a.pDrop.emit=color32(93+138*k,223+31*k,255)
+ }
+}
+// Neighbourhood landmarks. All detail is geometry on the same pixel grid as the street.
+function extraShack(kind,slab){
+ const sides=[-1,1],ink=0x171831,iron=0x40435f,snow=0xeaf7ff,ice=0xabc8e5,
+       cream=0xffefcb,steel=0x899bbb,gold=0xffb232,red=0xe43831,peacock=0x14758a;
+ // Put hardware in the same world location on both elevations, including off-centre pivots.
+ function front(x,y,z,w,h,d,c,r=0,m='wall'){
+  for(const s of sides)slab(x,y,s*z,w,h,d,c,r,m)
+ }
+ function disc(x,y,z,r,c,m='wall'){
+  front(x,y,z,r*2,r,3,c,0,m);front(x,y,z,r,r*2,3,c,0,m);
+  front(x,y,z,1.66*r,1.66*r,3,c,0,m)
+ }
+ function cap(x,y,w,d,c){
+  slab(x,y,0,w,10,d,c);slab(x,y+6,0,w+3,4,d+3,ice);
+  slab(x,y+11,0,w+6,7,d+6,snow);slab(x-w*.18,y+15,2,w*.48,5,d*.71,snow)
+ }
+ function apron(w,c){
+  slab(0,15,0,w,14,92,iron);slab(0,23,0,w-2,6,92,c);front(0,18,47,w-8,3,3,ink)
+ }
+ if(kind===19){
+  // Radio shop with a dial fascia, twin speaker boxes, chromed aerials and a tuning needle.
+  const plum=0x40235e,lilac=0xa85abc,pink=0xfb5577;
+  slab(0,73,0,146,111,85,plum);apron(156,pink);
+  for(const side of sides){
+   const x=side*71;
+   slab(x,71,0,9,98,90,lilac);slab(x+side*5,73,0,3,65,56,ink);
+   for(let j=0;j<5;j++)slab(x+side*7,48+12*j,0,4,5,46,pink);
+   const cx=side*44;
+   front(cx,56,44,55,55,5,lilac);
+   disc(cx,56,49,26,ink);disc(cx,56,52,21,0x8540a4);disc(cx,56,55,16,ink);
+   disc(cx,56,58,9,cream,'exSpeaker');
+   for(let j=0;j<4;j++)front(cx-20+(j%2)*40,36+Math.floor(j/2)*40,48,4,4,3,cream)
+  }
+  for(const y of [42,68]){disc(0,y,47,10,iron);disc(0,y,50,7,cream);front(2,y+2,53,3,8,2,ink,-.5)}
+  front(0,103,45,138,39,7,cream);front(0,103,50,129,30,4,ink);
+  front(0,99,53,117,6,2,pink,0,'exScale');
+  for(let i=-5;i<=5;i++)front(i*11,109,53,4,i%2?7:13,2,gold);
+  front(0,103,56,5,29,3,cream,0,'exNeedle');
+  cap(0,127,161,96,0x76378d);
+  slab(0,147,0,43,12,26,iron);slab(0,154,0,25,9,18,ink);
+  for(const s of sides){
+   const mode='exPole'+s;
+   slab(0,24,0,6,53,7,steel,0,mode);slab(0,44,0,4,36,5,cream,0,mode);
+   slab(0,62,0,10,10,10,pink,0,mode);
+   for(let j=0;j<2;j++){
+    // The pair of brackets signals two pulses.
+    const x=s*(62+j*15),m='exBand'+j;
+    slab(x,176,0,5,18,6,pink,0,m);
+    for(const dir of sides)slab(x-s*4,176+dir*13,0,5,15,6,pink,s*dir*.68,m)
+   }
+  }
+ }else if(kind===20){
+  // Faceted wheat bins, a bucket elevator and a yellow industrial stamping head.
+  const ochre=0xc07529,honey=0xeaac42,amber=0xffcc5d,shadow=0x793f2f;
+  apron(175,amber);
+  for(const s of sides){
+   const x=s*48;
+   for(const [w,d,c] of [[73,43,ochre],[63,68,honey],[41,83,amber]]){
+    slab(x,85,0,w,121,d,c);
+    for(let i=0;i<5;i++)slab(x,34+i*26,0,w+2,5,d+2,shadow)
+   }
+   for(let i=0;i<4;i++){
+    const w=82-i*16;
+    slab(x,147+7*i,0,w,9,w*.81,i===0?iron:i===1?steel:snow);
+    slab(x,147+7*i,0,w*.71,9,w+3,i===0?iron:i===1?steel:snow)
+   }
+   slab(x,174,0,21,5,24,snow);
+   front(x,89,44,48,71,5,shadow);front(x,89,47,42,65,4,0x22624a);
+   front(x,85,50,4,46,3,cream);front(x,111,50,8,13,3,amber);
+   for(let j=0;j<3;j++)for(const r of sides)front(x+8*r,72+11*j,51,7,15,3,amber,-r*.77);
+   for(let j=0;j<3;j++)slab(s*84,45+j*40,0,5,7,41,steel)
+  }
+  slab(0,107,0,32,175,89,iron);front(0,107,46,25,170,3,ink);
+  for(let j=0;j<9;j++)front(0,53+j*15,49,25,4,4,steel);
+  for(const s of sides)front(15*s,110,51,5,153,6,cream);
+  slab(0,181,0,38,30,91,ochre);front(0,181,48,30,14,3,amber,0,'exBinLight');
+  cap(0,196,48,96,iron);
+  front(0,97,54,10,85,4,ice);front(0,98,57,6,56,3,gold,0,'exLift');
+  front(0,53,60,49,36,15,ink,0,'exPress');
+  for(let i=-1;i<=1;i++)front(14*i,53,69,8,31,3,gold,-.43,'exPress')
+ }else if(kind===21){
+  // The ticket hall sits under a glazed bridge. A flared pair of brass foghorns peeks over the canopy.
+  const navy=0x153961,sea=0x147a9c,foam=0x53dadd;
+  slab(0,60,0,176,86,86,navy);apron(182,foam);
+  for(const s of sides){
+   for(let j=0;j<4;j++)slab(89*s,34+16*j,0,5,10,78,j===1?foam:sea);
+   const x=57*s;
+   front(x,67,45,53,52,5,cream);front(x,67,49,46,44,4,sea);
+   for(let j=-1;j<=1;j++)front(x+j*15,69,52,11,30,3,ice,0,'exCabin');
+   front(x,47,53,55,9,15,ink);front(x,52,55,57,4,16,snow);
+   front(14*s,61,45,24,65,5,sea);front(14*s,73,49,16,31,3,navy);
+   front(8*s,48,50,4,15,5,cream);
+   for(let j=0;j<4;j++)front(s*(29+j*16),33+(j%2)*4,47,17,7,3,foam)
+  }
+  slab(0,99,0,195,14,105,sea);slab(0,107,0,199,7,109,snow);
+  front(0,96,54,185,4,4,foam);
+  slab(0,126,0,116,43,77,cream);front(0,127,40,107,31,4,navy);
+  for(let j=-2;j<=2;j++)front(j*21,127,43,17,22,4,0x53b9d1);
+  cap(0,144,135,90,navy);
+  front(0,103,56,61,35,6,navy);
+  // White ferry pictogram.
+  front(0,110,61,25,9,3,cream);front(0,116,61,7,5,3,cream);
+  front(0,102,61,44,6,3,cream);front(0,97,61,33,5,3,cream);
+  front(0,91,61,47,3,3,foam);
+  slab(0,169,0,28,21,23,iron);slab(0,180,0,40,16,26,red);
+  for(const s of sides){
+   const m='exHorn'+s;
+   for(let i=0;i<4;i++)slab(s*(25+13*i),180,0,16,15+8*i,17+8*i,i===3?gold:0xdf6e2a,0,m);
+   slab(s*73,180,0,5,31,34,ink,0,m);slab(s*74,180,0,5,20,23,red,0,m);
+   front(s*57,187,19,21,5,3,cream,.21*s,m)
+  }
+ }else if(kind===22){
+  // Insulated freezer panels with a live condenser, frosted tubes and dripping roof ice.
+  const blue=0x3276b7,deep=0x143964,aqua=0x67e3f2;
+  slab(0,79,0,164,119,90,deep);apron(174,blue);
+  for(let j=-4;j<=4;j++)front(j*18,78,46,16,106,4,j%2?0x95c6e2:0xbadceb);
+  for(const s of sides){
+   slab(83*s,80,0,6,99,79,blue);
+   for(let j=-2;j<=2;j++)slab(86*s,81,15*j,6,86,8,ice);
+   front(68*s,78,50,20,88,7,deep);
+   for(let j=0;j<5;j++)front(68*s,47+j*15,55,14,7,4,aqua,0,'exFrost');
+   for(let j=0;j<3;j++)front(s*(62+j*11),131-3*j,57,7,14+7*j,7,snow)
+  }
+  disc(0,78,51,58,deep);disc(0,78,55,53,blue);disc(0,78,58,47,ink);
+  for(let i=0;i<6;i++){
+   const r=i*Math.PI/3,c=Math.cos(r),s=Math.sin(r);
+   front(c*24,s*24,62,35,11,4,aqua,r-.32,'exFan');
+   front(c*33-s*4,s*33+c*4,65,17,8,3,snow,r-.32,'exFan')
+  }
+  disc(0,78,68,14,blue);disc(0,78,71,9,snow,'exFrost');
+  cap(0,139,182,104,blue);
+  for(const x of [-55,55]){
+   slab(x,159,0,37,11,43,iron);slab(x,165,0,40,6,44,snow)
+  }
+  // An enamel snowflake with forked tips stands above the fan.
+  slab(0,176,0,13,45,13,iron);disc(0,178,8,31,deep);disc(0,178,11,28,blue);
+  for(let j=0;j<6;j++){
+   const r=j*Math.PI/3,c=Math.cos(r),s=Math.sin(r);
+   front(c*12,s*12+178,14,25,5,3,snow,r,'exFrost');
+   for(const sign of sides)front(c*16-s*sign*4,s*16+178+c*sign*4,14,10,4,3,snow,r+sign*.82,'exFrost')
+  }
+ }else if(kind===23){
+  // Border post. A striped arm swings from the left-hand shoe on both elevations.
+  const olive=0x286251,leaf=0x48ae83,rust=0xa61e30;
+  apron(175,cream);slab(-23,70,0,115,99,81,olive);
+  for(let j=0;j<6;j++)front(-69+18*j,47,42,16,43,5,leaf);
+  front(-23,94,44,105,52,6,cream);front(-23,94,48,95,43,4,ink);
+  for(let j=-1;j<=1;j++){
+   front(-23+j*31,95,52,27,34,5,0x42738a);
+   front(-26+j*31,96,55,6,32,3,ice,-.49)
+  }
+  cap(-23,123,128,100,olive);front(-23,122,52,113,6,4,gold);
+  for(const s of sides){
+   const x=s*75;
+   slab(x,68,0,17,96,64,cream);
+   for(let i=0;i<4;i++)slab(x,31+24*i,0,19,12,66,red)
+  }
+  slab(56,102,0,10,169,11,steel);disc(56,155,8,36,cream);
+  disc(56,155,11,31,red,'exNoEntry');front(56,155,15,46,12,3,cream);
+  slab(-54,145,0,30,10,26,iron);
+  slab(-54,158,0,22,17,20,gold,0,'exBeacon');slab(-54,168,0,15,6,14,gold,0,'exBeacon');
+  front(-64,47,51,34,52,12,ink);front(-64,48,58,25,50,5,leaf);
+  front(65,0,62,154,19,9,rust,0,'exGate');front(65,2,67,152,14,4,cream,0,'exGate');
+  for(let j=0;j<6;j++)front(5+j*24,2,70,12,14,3,red,-.34,'exGate');
+  disc(-64,54,74,14,iron);disc(-64,54,77,8,gold)
+ }else if(kind===24){
+  // Rescue station with a clinker hull and a striped, cable-mounted lifebuoy.
+  const brick=0xab3534,orange=0xfd6224,navy=0x102e4c;
+  slab(0,71,0,168,103,83,brick);apron(176,cream);
+  for(let j=0;j<8;j++)front(0,32+12*j,43,166,9,4,j%2?0xe04832:0xd43a25);
+  for(const s of sides){
+   const x=s*58;
+   front(x,74,47,40,75,5,cream);front(x,73,51,34,65,4,navy);
+   for(let i=0;i<3;i++)front(x,52+i*21,55,24,16,4,gold,0,'exWatch');
+   front(x,41,56,47,6,12,snow);
+   slab(s*83,70,0,7,94,92,cream);
+   for(let j=0;j<3;j++)slab(s*87,41+j*26,0,5,11,87,red)
+  }
+  cap(0,126,184,100,navy);
+  for(const x of [-40,40])slab(x,145,0,12,19,47,iron);
+  // Rescue launch in its roof cradle, orange hull and blue strip windows.
+  for(let j=0;j<4;j++){
+   const w=103+j*20;
+   slab(0,153+8*j,0,w,10,41+j*5,j===0?navy:j===3?cream:orange,0,'exBoat')
+  }
+  slab(-11,189,0,75,20,42,cream,0,'exBoat');
+  for(let i=-1;i<=1;i++)front(-11+i*22,191,22,17,13,3,navy,0,'exBoat');
+  slab(-11,202,0,86,7,50,snow,0,'exBoat');
+  for(let j=0;j<2;j++)front(44+j*13,167,26,6,15,3,cream,-.45,'exBoat');
+  front(0,73,47,65,92,5,navy);
+  for(const s of sides){
+   front(s*29,75,51,5,85,4,steel);
+   for(let i=0;i<3;i++)front(0,50+i*21,54,52,9,4,0xbc8a44)
+  }
+  disc(0,76,58,37,ink);disc(0,76,61,34,cream);
+  for(let j=0;j<4;j++){
+   const r=j*Math.PI/2;
+   front(25*Math.cos(r),25*Math.sin(r),64,17,18,4,red,r,'exBuoy')
+  }
+  disc(0,76,67,17,ink);disc(0,76,70,11,0xd18c35);disc(0,76,73,6,snow,'exWatch')
+ }
+}
+function extraAnimation(f,a,k,still){
+ const t=still?0:f.t;
+ if(a.exSpeaker){
+  const pulse=still?0:Math.sin(25*t);
+  for(const s of [-1,1]){
+   const rod=a['exPole'+s];
+   rod.position.set(0,153,0);rod.rotation.z=-s*(.64+.31*k+.035*Math.sin(t*3));
+  }
+  a.exSpeaker.emit=color32(255,131+95*k,117+126*k);
+  a.exScale.emit=color32(255,99+138*k,143+80*k);
+  a.exNeedle.position.x=still?0:-49+98*(.5+.5*Math.sin(2*t))*(1-k)+98*k;
+  a.exNeedle.emit=color32(255,244,184);
+  for(let j=0;j<2;j++){
+   const band=a['exBand'+j];
+   band.visible=k>.15+j*.32;
+   band.emit=color32(255,170+42*pulse,229+22*pulse)
+  }
+ }else if(a.exPress){
+  const stroke=31*k;
+  a.exPress.position.y=stroke;a.exLift.position.y=stroke;
+  a.exBinLight.emit=color32(255,139+110*k,42+110*k)
+ }else if(a.exCabin){
+  for(const s of [-1,1])a['exHorn'+s].position.x=s*(5*k+(still?0:k*3*Math.sin(t*34)));
+  a.exCabin.emit=color32(110+140*k,212+38*k,234-139*k)
+ }else if(a.exFan){
+  a.exFan.position.set(0,78,0);
+  a.exFan.rotation.z=still?0:t*1.14+k*2.83;
+  a.exFrost.emit=color32(80+k*175,208+47*k,255)
+ }else if(a.exGate){
+  a.exGate.position.set(-64,54,0);
+  a.exGate.rotation.z=.05+.85*k+(still?0:.04*Math.sin(t*2.6));
+  a.exNoEntry.emit=color32(192+63*k,36+42*k,48);
+  a.exBeacon.emit=color32(255,125+118*k,40+70*k)
+ }else if(a.exBoat){
+  a.exBoat.position.y=k*9;
+  a.exBoat.rotation.z=(still?0:.025*Math.sin(t*3))+.05*k;
+  a.exBuoy.position.set(0,76,0);a.exBuoy.rotation.z=t*.27+3.4*k;
+  a.exWatch.emit=color32(242+13*k,161+83*k,72+104*k)
+ }
 }
 const shackKits=new Map();
 function makeShack(kind){
@@ -4895,7 +5638,10 @@ function makeShack(kind){
  const ink=0x1b1833,iron=0x474763,steel=0x8389aa,snow=0xe3f4ff,bone=0xf5ddb6;
  slab(0,0,0,102,18,70,iron);slab(0,9,0,113,8,79,ink);
  front(0,2,36,90,4,3,steel);
- if(kind===4){
+ if(kind>=19)extraShack(kind,slab);
+ else if(kind>=13)portShack(kind,slab);
+ else if(kind>=7)heatShack(kind,slab);
+ else if(kind===4){
   // Bus shelter. A narrow central wall leaves room for benches on both sides.
   const teal=0x18ced7,deep=0x155579,blue=0x1445a5,glint=0x8ddcef,wood=0xf49b45;
   slab(0,14,0,168,13,87,deep);slab(0,21,0,166,5,85,teal);
@@ -5253,6 +5999,7 @@ function attachWild(f){
  torso.add(body);
  if(!shackKits.has(kind))shackKits.set(kind,makeShack(kind));
  const parts=f.shack={shoulder:kind===2?70:53,drop:kind===1?28:18};
+ if(wildArms[kind])[parts.shoulder,parts.drop]=wildArms[kind];
  if(kind===6){parts.shoulder=75;parts.drop=38}
  for(const {g,mode} of shackKits.get(kind)){
   const mesh=new THREE.Mesh(g,ML.Paint);body.add(mesh);parts[mode]=mesh
@@ -5271,6 +6018,9 @@ function attachWild(f){
 }
 function animateWild(f){
  const cue=clamp(f.wildCue||0,0,1),k=curve(cue),a=f.shack,still=stillMotion?.matches;
+ if(f.wild>=19)return extraAnimation(f,a,k,still);
+ if(f.wild>=13)return portAnimation(f,a,k,still);
+ if(f.wild>=7)return heatAnimation(f,a,k,still);
  if(a.busSign){
   a.busSign.emit=color32(34,85+53*k,187+49*k);
   a.busIcon.emit=color32(241,248,255);a.stripLight.emit=color32(129+110*k,239,255-100*k);
@@ -6338,7 +7088,7 @@ function pickupCue(){
 
 function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle,echo=false){
   const airborne=o.y< -50;const shutter=o.wild&&streetGuard(a,o,kind,dir);
-  const blocked=shutter||o.st==='block'&&o.face===-dir&&!(kind==='heavy'&&a.st==='heavy'&&equipped(a,'breaker'));const ix=kind==='vehicle'?px-cam:o.x-o.d.bw*.40*o.d.s*dir-cam,iy=kind==='vehicle'?py:a.st==='wild'?GY-(a.wild===3?27:128):kind==='toss'?GY+o.y-(141+o.d.bh*.18)*o.d.s:kind===a.st&&(kind==='jab'||kind==='heavy')?GY-punchHeight(a,o,kind==='heavy'):GY-(kind==='slam'?85:((kind==='heavy'?.74:.55)*o.d.bh+167)*o.d.s)+o.y;
+  const blocked=shutter||o.st==='block'&&o.face===-dir&&!(kind==='heavy'&&a.st==='heavy'&&equipped(a,'breaker'));const ix=kind==='vehicle'?px-cam:o.x-o.d.bw*.40*o.d.s*dir-cam,iy=kind==='vehicle'?py:a.st==='wild'?GY-(a.wild===3||kind==='wave'?27:128):kind==='toss'?GY+o.y-(141+o.d.bh*.18)*o.d.s:kind===a.st&&(kind==='jab'||kind==='heavy')?GY-punchHeight(a,o,kind==='heavy'):GY-(kind==='slam'?85:((kind==='heavy'?.74:.55)*o.d.bh+167)*o.d.s)+o.y;
   if(phase==='ko'||o.wildDown||a.wildDown)return;
   const brokeGuard=kind==='heavy'&&a.st==='heavy'&&o.st==='block'&&o.face===-dir&&!blocked;
   if(a.isP)a.guardMark=o.st==='block'&&!blocked;
@@ -6654,12 +7404,137 @@ function streetGuard(a,o,kind,dir){
  // Power moves, a finished combo and charged hooks can still break through.
  if(kind==='heavy'&&(a.finisher||a.charge>=.55||equipped(a,'breaker')))return false;
  if(o.wild===1||o.wild===4)return kind==='jab'&&skill()>0;
+ if(o.wild===17&&o.tt>.24)return true;
  if(o.wild===2)return kind==='jab'||skill()>0&&o.tt>.21;
  return o.tt>.20&&skill()>0&&kind==='jab'
 }
 const kioskJab={jab:5,tempo:1.09};
 const wildWind=[0,.26,.61,.72,.44,.73,.60],coilReach=370;
+// The warning, geometry and contact all use the same local attack clock.
+// Time is measured in seconds. A blocked or missed attack leaves a gap to grab.
+const streetMoves={
+ 7: {hp:38,spd:300,range:371,wind:.56,mode:'dash',beats:[0],reach:250,damage:10,hint:'Block the barrier',sound:'bellStop'},
+ 8: {hp:43,spd:248,range:354,wind:.58,mode:'dash',beats:[0,.51],reach:221,damage:8,hint:'Block both rams',sound:'bellStop'},
+ 9: {hp:52,spd:235,range:305,wind:.79,mode:'slam',beats:[0,.72],reach:347,damage:9,hint:'Block both bells',sound:'liftBell'},
+ 10:{hp:39,spd:310,range:255,wind:.44,mode:'box',beats:[0,.28,.59],reach:133,damage:7,hint:'Block three punches',sound:'shutters'},
+ 11:{hp:44,spd:229,range:328,wind:.72,mode:'steam',beats:[0],reach:368,damage:12,hint:'Jump the steam',sound:'kettle'},
+ 12:{hp:52,spd:213,range:383,wind:.78,mode:'surf',beats:[0],reach:474,damage:14,hint:'Jump the shockwave',sound:'coilRise'},
+ 13:{hp:38,spd:350,range:277,wind:.41,mode:'box',beats:[0,.24,.49,.79],reach:136,damage:6,hint:'Block the flurry',sound:'shutters'},
+ 14:{hp:49,spd:236,range:403,wind:.69,mode:'line',beats:[0,.69],reach:453,damage:12,hint:'Block hook and punch',sound:'waterChain'},
+ 15:{hp:58,spd:203,range:420,wind:.66,mode:'surf',beats:[0,.64],reach:501,damage:10,hint:'Block both sweeps',sound:'tideHorn'},
+ 16:{hp:42,spd:280,range:344,wind:.56,mode:'steam',beats:[0,.32],reach:372,damage:8,hint:'Jump both jets',sound:'kettle'},
+ 17:{hp:53,spd:208,range:452,wind:.69,mode:'dash',beats:[0],reach:350,damage:16,hint:'Block the ram',sound:'sunShutter'},
+ 18:{hp:59,spd:219,range:393,wind:.68,mode:'surf',beats:[0,.31],reach:486,damage:10,hint:'Jump both waves',sound:'tideHorn'},
+ 19:{hp:43,spd:258,range:358,wind:.59,mode:'surf',beats:[0,.32],reach:422,damage:8,hint:'Jump both pulses',sound:'coilRise'},
+ 20:{hp:46,spd:240,range:299,wind:.65,mode:'slam',beats:[0],reach:354,damage:13,hint:'Jump the ground slam',sound:'shutters'},
+ 21:{hp:44,spd:265,range:414,wind:.51,mode:'dash',beats:[0],reach:300,damage:12,hint:'Block the horn rush',sound:'tideHorn'},
+ 22:{hp:47,spd:240,range:356,wind:.63,mode:'spray',beats:[0],reach:403,damage:12,hint:'Jump the ice blast',sound:'coilRise'},
+ 23:{hp:45,spd:280,range:297,wind:.46,mode:'box',beats:[0,.58],reach:165,damage:10,hint:'Block both chops',sound:'bellStop'},
+ 24:{hp:49,spd:246,range:382,wind:.57,mode:'line',beats:[0,.49],reach:417,damage:10,hint:'Block rope and jab',sound:'waterChain'}
+};
+function streetBeat(f,o,dx,dt){
+ const k=f.wild,m=streetMoves[k],w=streetWind(f),q=f.tt-w,mode=m.mode;
+ const line=mode==='line',rush=mode==='dash',surf=mode==='surf',box=mode==='box';
+ const duration=surf?.43:rush?.253:line?.155:.13;
+ const last=m.beats[m.beats.length-1]+duration;
+ f.vx=0;
+ if(phase!=='fight'||o.hp<=0){setSt(f,'idle');return POSE.idle}
+ f.wildCue=q<0?curve(f.tt/w):1-curve((q-last)/.22);
+ if(q>=last){
+  f.wildSpent=true;f.wildActive=false;f.wildEnd=w+last;
+  if(q>last+(rush?.76:.70)){
+   setSt(f,'idle');f.wildReady=f.t+[.58,.29,.17][skill()]
+  }
+  return motion(q-last,[[0,line||box||rush?POSE.hhit:POSE.sdown],[.2,POSE.hit],[.55,POSE.idle]])
+ }
+ const start=line||box?POSE.block:rush?[-.32,-.61,1.52,1.07,1.55,.37,-1.2,.11,-.86]:POSE.sup;
+ if(q<0)return motion(f.tt,[[0,POSE.idle],[w*.67,start],[w,start]]);
+ f.wildActive=true;
+ let pose=start;
+ for(let j=0;j<m.beats.length;j++){
+  const t=q-m.beats[j];if(t<0)break;
+  const bit=1<<j,final=j===m.beats.length-1;
+  if(!(f.fired&bit)){
+   f.fired|=bit;f.atkId++;
+   snd(k===9?'liftBell':line&&!j?'waterChain':surf?'coilSnap':mode==='steam'?'vent':mode==='slam'?'boom':'launch',f.x,.74);
+   snowBurst(f.x,GY,rush||box?6:15,320);
+   if(mode==='slam')quake(7);
+   if(mode==='steam'||mode==='spray'){
+    for(let i=-9;i<=9;i++)if(Math.abs(i)>1)P({k:mode==='spray'?'glass':'smoke',x:f.x+i*m.reach/10,y:GY-11,vx:i*15,vy:-190+(i%3)*36,s:mode==='spray'?11:21,life:.36,g:mode==='spray'?565:-90,col:'#8fdfff'})
+   }
+  }
+  if(t>duration){pose=start;continue}
+  const chain=line&&!j,melee=rush||box||line&&!chain,dir=f.face;
+  const reach=melee?132+.4*o.d.bw*o.d.s:surf?m.reach*t/duration+o.d.bw*o.d.s*.30:chain?m.reach*curve(t/.14)+36:m.reach;
+  const gap=melee||chain?dx:Math.abs(dx);
+  const height=melee||chain?116:mode==='spray'?73:48;
+  if(melee&&dx>130&&!(f.contacted&bit)){
+   const step=rush?(j?115:m.reach):line?110:j?79:m.reach;
+   f.vx=dir*Math.min(step/(duration*.88),Math.max(0,dx-130)/Math.max(dt,.001))
+  }
+  if(!(f.contacted&bit)&&gap>0&&gap<=reach){
+   f.contacted|=bit;
+   if(o.y> -height){
+    f.didHit=true;
+    const power=chain?(o.st==='block'?60:-Math.min(1450,Math.max(0,dx-118)*6)):final?(rush?435:291):65;
+    strike(f,o,chain?5:final?m.damage:Math.ceil(.7*m.damage),power,chain||box&&!final?'jab':melee?'heavy':'wave',Math.sign(o.x-f.x)||dir);
+    if(k===22&&o.st==='hit')freezeFoe(o,.42);
+    if(rush)f.kx=-dir*(final?161:65);
+    if(phase!=='fight')return POSE.idle
+   }
+  }
+  pose=rush?[.34,1.47,.07,.07,1.86,.97,-.66,-.83,-.21]:
+    line||box?(j%2?POSE.hhit:POSE.jab):POSE.sdown
+ }
+ return pose
+}
+function streetSignal(f){
+ const m=streetMoves[f.wild];
+ if(!m||f.st!=='wild'||f.wildSpent||shot||phase!=='fight')return;
+ const y=Math.round(groundY),x=Math.round(sxWorld(f.x)),q=f.tt-streetWind(f),color=wildColors[f.wild];
+ const line=m.mode==='line',low=['surf','steam','spray','slam'].includes(m.mode);
+ const dot=(u,v,w,h,c)=>{bg.fillStyle=c;bg.fillRect(Math.round(u),Math.round(v),w,h)};
+ bg.save();
+ if(q<0){
+  // The footprint is visible before a low hit. Dashes show a chevron.
+  const length=Math.floor(m.reach*zoom),alpha=.22+.68*f.wildCue;
+  bg.globalAlpha=alpha;
+  for(const s of low?[-1,1]:[f.face]){
+   for(let p=10;p<length;p+=7)dot(x+p*s,y-1,4,2,color);
+   for(let j=0;j<4;j++)dot(x+(length-j)*s,y-2-j,2,2,'#fff5cd')
+  }
+ }else if(line&&q<.36){
+  const u=curve(q/.14)*(1-curve((q-.15)/.21));
+  const dist=f.contacted&1?Math.min(m.reach,Math.abs(pl.x-f.x)):m.reach;
+  const X=x+f.face*dist*u*zoom,Y=y-109*zoom;
+  const steps=Math.max(1,Math.floor(Math.abs(X-x)/4));
+  for(let i=0;i<steps;i++){
+   const h=i/steps;dot(x+(X-x)*h,Y-22*(1-h)+Math.sin(h*Math.PI)*5,4,3,'#281d3c');dot(x+(X-x)*h,Y-22*(1-h)+Math.sin(h*Math.PI)*5,3,1,i%2?color:'#e4ecfc')
+  }
+  dot(X-5,Y-5,10,10,'#14223e');dot(X-3,Y-3,6,6,color);dot(X-1,Y-1,2,2,'#243354')
+ }else if(m.mode==='surf'){
+  for(const t of m.beats){
+   const h=(q-t)/.43;if(h<0||h>1)continue;
+   for(const s of [-1,1]){
+    const tip=x+s*h*m.reach*zoom;
+    if(!economy)haze(tip,y-8,20,19,color+'99');
+    for(let i=0;i<Math.min(26,h*m.reach*zoom);i++){
+     const a=1-i/27,H=Math.ceil(a*(f.wild===19?9:14)*(1+.24*Math.sin(i+q*19)));
+     dot(tip-i*s,y-H,2,H+1,f.wild===19?'#943dc9':'#2266ab');
+     dot(tip-i*s,y-H,2,Math.max(2,Math.floor(H*.54)),color);dot(tip-i*s,y-H-1,2,2,'#fcfff2')
+    }
+   }
+  }
+ }else if(low){
+  for(const t of m.beats)if(q-t>=0&&q-t<.15){
+   bg.globalAlpha=1-(q-t)/.15;
+   for(let j=-9;j<=9;j++)dot(x+j*m.reach*zoom/10,y-4-Math.abs(j%3)*3,5,11,color)
+  }
+ }
+ bg.restore()
+}
 function streetWind(f){
+ if(streetMoves[f.wild])return streetMoves[f.wild].wind*[1.21,1,.92][skill()];
  const length=f.wild===1&&f.wildPair ? .145 : wildWind[f.wild];
  return length*[1.2,1,.91][skill()]
 }
@@ -6725,7 +7600,7 @@ function wildMind(f,o,dt){
  }
  if(f.st!=='idle'&&f.st!=='walk'||f.y<0||o.hp<=0)return stop;
  const dx=o.x-f.x,dir=Math.sign(dx)||1,dist=Math.abs(dx);
- const range=k===1?punchReach(f,o,false)+84:k===2?396:k===4?345:k===5?311:k===6?274:325;
+ const range=streetMoves[k]?.range??(k===1?punchReach(f,o,false)+84:k===2?396:k===4?345:k===5?311:k===6?274:325);
  if(f.t<(f.wildReady??.12)){
   // The kiosk skips back once after a punch. Let the player catch it.
   if(k===1&&f.t<f.wildHop&&dist<range+54)return {mx:-dir};
@@ -6733,6 +7608,10 @@ function wildMind(f,o,dt){
  }
  if(dist>range)return {mx:dir};
  f.face=dir;f.vx=0;setSt(f,'wild');
+ if(streetMoves[k]){
+  f.fired=f.contacted=0;
+  snd(streetMoves[k].sound,f.x,.76);return stop
+ }
  if(k===1)f.wildStep=clamp(dist-punchReach(f,o,false)+34,0,124);
  if(k===2)snd('sunShutter',f.x,.68);
  if(k===3)snd('coilRise',f.x,.72);
@@ -6743,6 +7622,7 @@ function wildMind(f,o,dt){
  return stop
 }
 function wildAction(f,o,dx,dt){
+ if(streetMoves[f.wild])return streetBeat(f,o,dx,dt);
  if(f.wild>=4)return laneSwing(f,o,dx,dt);
  const k=f.wild,t=f.tt,w=streetWind(f),now=t-w;
  f.vx=0;
@@ -6849,7 +7729,7 @@ function ai(f,o,dt){if(f.wild)return wildMind(f,o,dt);const c={mx:0},A=f.d.ai,d=
    }
   }
   const persona=f.d.boss?4:f.d.pilot,rank=skill();
-  const guard=clamp(A.block+[-.16,0,.13][rank]+(persona===2?.07:0),.04,.8);
+  const guard=clamp(A.block+(districtRival()?[-.10,0,.06][(stage-3)/4]:0)+[-.16,0,.13][rank]+(persona===2?.07:0),.04,.8);
   // Choose actions that use the installed hardware.
   const jets=equipped(f,'jump'),dive=equipped(f,'dive'),free=f.st==='idle'||f.st==='walk';
   if(free&&bossThrowOpen(f))return c;
@@ -6887,7 +7767,7 @@ function ai(f,o,dt){if(f.wild)return wildMind(f,o,dt);const c={mx:0},A=f.d.ai,d=
   }
   if(!f.breach&&seeStrike(f,o,d,rank,guard,free))return {jump:true,mx:-dir};
   if(f.aiBlock>0){f.aiBlock-=dt;c.block=true;return c}
-  f.aiCd-=dt;
+  f.aiCd-=dt*(districtRival()?[.81,1,1.12][(stage-3)/4]:1);
   if(!free)return c;
   if(f.en>=100&&d<(f.d.boss===1&&!f.core.visible||f.d.boss===2&&f.core.visible?250:styleOf(f).range)&&o.y>=0&&R()<dt*2.5){c.special=true;return c}
   if(f.loadedRivet&&d>punchReach(f,o,false)+50&&d<490&&o.y>=0&&o.st!=='block'&&f.aiCd<=0)return {jab:true,mx:0};
@@ -7128,9 +8008,9 @@ function pilotLine(key){
  const right=index===6||index===8||index===11;
  const id=right?local:visitor;
  if(sealedRoom()){
-  if(index===6)return {id:visitor,right:false,name:cast[visitor][0],text:'Someone left a light on.',cue:'sealed_6'};
-  if(index===7)return {id:visitor,right:false,name:cast[visitor][0],text:'Wait. Someone is in there.',cue:'sealed_7'};
-  return {id,right,name:right?'Lockstep':cast[id][0],text:right?'...':'I never saw who was inside.',cue:'sealed_'+index}
+  if(index===6)return {id:visitor,right:false,name:cast[visitor][0],text:['','Someone left a light on.','That fan just switched on.','I hear water running.'][en.d.boss],cue:'sealed_6'};
+  if(index===7)return {id:visitor,right:false,name:cast[visitor][0],text:['','Wait. Someone is in there.','Third floor. Behind the blinds.','Seventh floor. Who is home?'][en.d.boss],cue:'sealed_7'};
+  return {id,right,name:right?shortName(en.d):cast[id][0],text:right?'...':'I never saw who was inside.',cue:'sealed_'+index}
  }
  const history=en.streetStory;
  if(history){
@@ -7142,6 +8022,7 @@ function pilotLine(key){
  return {id,right,name:cast[id][0],text:line[index],cue:'home'+local+'_'+index+'_p'+id}
 }
 function radioStrip(cue,inside=false){
+ if(districtRival()||en.wild)return;
  const talk=pilotLine(cue),{id,right,name,text}=talk;
  const color=right?'#ff8eaa':'#76ece0',cream='#fff6df';
  const w=2*viewW,[t,r,b,l]=edge?.safe||[0,0,0,0];
@@ -7947,6 +8828,11 @@ function pilotFrame(id,flip){
 }
 function portrait(x,y,S,ci,flip){
  if(flip&&sealedRoom())return closedWindows(x,y,S);
+ if(flip&&wildCourtyard()&&en.wild)return wildIcon(x+S/2,y+S/2,en.wild,S/21);
+ if(flip&&districtRival()){
+  g.save();g.translate(Math.round(x),Math.round(y));g.imageSmoothingEnabled=false;
+  g.beginPath();g.rect(0,0,S,S);g.clip();machineFace(S,pilotFrame(ci,true));g.restore();return
+ }
  g.save();
  const size=Math.round(S),row=pilotFrame(ci,flip);
  g.translate(Math.round(x),Math.round(y));
@@ -8044,7 +8930,7 @@ function districtPlan(n){
   const offer=missing.length===1?missing[0]:rarity[a]>rarity[b]?a:rarity[b]>rarity[a]?b:pick(missing);
   return {index,offer,pair:missing.length===1}
  }).filter(Boolean);
- const rare=hasStop(8)&&((n===9||n===11)?n===(rollFor(4500)()<.5?9:11):n>1&&roll()<.14);
+ const rare=hasStop(8)&&((n===9||n===11)?n===(daily&&rollFor(4500)()<.5?9:11):n>1&&roll()<.14);
  // When the map can finish a pair, give those routes priority.
  const ready=choices.filter(x=>x.pair);
  let selected=pick(ready.length?ready:choices);
@@ -8154,14 +9040,32 @@ function travel(){
    option('SCRAP SHOP','PROTOTYPES','20 SCRAP',bazaar,pinkCity)
   ]);return
  }
+ if(n%4===1&&!daily){
+  const roads=boroughs[b];
+  station(districts[n-1],'CHOOSE A STREET',roads.map((road,index)=>({
+   ...entryOption(road.venue,road.title,'WILD BUILDINGS','20 SCRAP',()=>{
+    c.street=true;c.oldStreet=!!index;c.foe=road.venue;c.history[n-1]=index;
+    startFight(n)
+   }),road
+  })));
+  return
+ }
  const ids=[0,1,2,3].filter(i=>i!==selected);
- if(R()<.5)ids.reverse();
- if(ids.length>=3)ids.push(...ids.splice(0,Math.floor(R()*ids.length)));
+ if(daily){
+  if(R()<.5)ids.reverse();
+  if(ids.length>=3)ids.push(...ids.splice(0,Math.floor(R()*ids.length)))
+ }else if(!boss){
+  // One stable rotation per run. Prefer an unseen chassis even if the
+  // player took the armored route. An optional rematch stays available.
+  const roll=rollFor(2917);
+  if(roll()<.5)ids.reverse();
+  ids.push(...ids.splice(0,(Math.floor(roll()*ids.length)+b)%ids.length));
+  const met=Array.isArray(c.rivals)?c.rivals:[];
+  ids.sort((x,y)=>met.lastIndexOf(x)-met.lastIndexOf(y))
+ }
  const plan=boss?null:districtPlan(n)||earlyPlan(n);
  const aid=!boss&&hasStop(1)?neighbourAid():null;
  const fight=(id,elite)=>{
-  c.street=!!(n===1&&c.districtOne&&!daily&&!elite&&(id===5||id===12));
-  if(c.street){c.oldStreet=id===12;id=c.oldStreet?12:5}
   if(plan&&elite&&!DEFS[id].secret){
    c.routeGear=plan.gear;c.variant=plan.variant
   }else if(aid&&!elite&&!c.street){
@@ -8169,18 +9073,19 @@ function travel(){
    // adjusted values are already in the save. Defeat retries cannot stack it.
    c.hp+=aid.repair;c.bonus=(c.bonus||0)+aid.heat;c.repairBonus=aid.after
   }
-  c.elite=elite;c.foe=id;c.history[n-1]=c.street?Number(c.oldStreet):DEFS[id].secret?2:elite?1:0;startFight(n)};
+  if(!daily&&!boss){
+   if(!Array.isArray(c.rivals))c.rivals=[];
+   c.rivals[b]=id
+  }
+  c.elite=elite;c.foe=id;c.history[n-1]=DEFS[id].secret?2:elite?1:0;startFight(n)};
  const enemyId=c.grudge?.id;
  const returnMatch=!daily&&n===3&&rosterIds.includes(enemyId)&&enemyId<4;
  if(returnMatch){if(ids[1]===enemyId)ids[1]=ids[0];ids[0]=enemyId}
- const secret=challengeStops.indexOf(n,3)-3;
- const mystery=hasStop(8)&&secret>=0?[entryOption(secretBase+secret,!daily&&enemyId===secretBase+secret?'RIVAL':'SECRET',oddities[secret][0],'60 SCRAP',()=>fight(secretBase+secret,true),goldCity)]:[];
- if(!hasStop(1)&&n===1&&c.graduate&&!c.districtOne)return fight(ids[0],false);
- if(n===1&&c.districtOne&&!daily){
-  station(districts[0],'FIRST FIGHT',[
-   entryOption(5,'COURTYARD','WILD BUILDINGS','20 SCRAP',()=>fight(5,false)),
-   entryOption(12,'OLD STREET','BABUSHKA','20 SCRAP',()=>fight(12,false))]);
-  return
+ const mystery=[];
+ if(hasStop(8)&&!boss){
+  const stops=daily?challengeStops:campaignChallenges;
+  for(let id=secretBase;id<DEFS.length;id++)if(stops[id-5]===n)
+   mystery.push(entryOption(id,!daily&&enemyId===id?'RIVAL':'SECRET',oddities[id-secretBase][0],'60 SCRAP',()=>fight(id,true),goldCity))
  }
  if(!hasStop(1)){station(districts[n-1],'FIRST FIGHT   /   DEPLOY',[entryOption(ids[0],returnMatch&&!DEFS[enemyId].secret?'RIVAL':'RESIDENTIAL',shortName(DEFS[ids[0]]),'20 SCRAP',()=>fight(ids[0],false))]);return}
  station(districts[n-1],boss?'BOSS   /   '+climates[c.sky]:'CHOOSE A ROUTE   /   '+climates[c.sky],boss?[
@@ -8591,7 +9496,8 @@ function neighbourAid(){
 // The map is always three districts with four stops each. A new run resets scrap.
 function journeyRail(leg){
  const lit='#ffda65',pass='#7ee2d8',dim='#c5bdd7';
- word('STOP '+city.stop+'/12',115,45,3,lit,201);
+ word('DISTRICT '+(leg+1),115,23,2,dim,190);
+ word('STOP '+city.stop+'/12',115,55,3,lit,201);
  px(220,19,3,51,'#4d4564');
  for(let i=0;i<4;i++){
   const k=4*leg+i+1,x=286+143*i,now=k===city.stop,done=k<city.stop;
@@ -8599,7 +9505,7 @@ function journeyRail(leg){
   if(i<3)px(x+26,26,91,4,done?pass:'#544f6e');
   uiBoxFill(x-22,10,44,36,now?lit:done?'#27414b':'#2d2946',4);
   uiText(String(k),x,28,23,now?'#261832':hue,'center',39,700);
-  const title=i===3?'Boss  '+routeCopy(bosses[leg][0]):i===1?'Supplies':!leg&&city.districtOne?(i===0?'Street':'Rival'):'Fight';
+  const title=i===3?'Boss  '+routeCopy(bosses[leg][0]):i===1?'Supplies':!daily?(i===0?(leg+3)+' wild':'Rival'):'Fight';
   uiText(title,x,66,21,hue,'center',i===3?188:132,now?700:500)
  }
 }
@@ -8699,7 +9605,12 @@ function journeyScene(left,right,leg,supply,boss){
    px(cx-125,90,250,134,spot)
   }
   if(wildChoice(j)){
-   for(let i=1;i<=3;i++)wildIcon(cx+(i-2)*Math.min(110,w*.29),170,i+3*j,Math.min(5.9,w/74))
+   const wave=o.road.wave,spread=Math.min(110,(w-41)/wave.length);
+   for(let i=0;i<wave.length;i++){
+    const offset=i-(wave.length-1)/2;
+    const rise=on&&!stillMotion?.matches?Math.round(2*Math.sin(T*3+i*1.35)):0;
+    wildIcon(cx+offset*spread,166+rise+(wave.length===5&&i%2?7:0),wave[i],wave.length===5?4.3:wave.length===4?5.1:5.45)
+   }
   }else if(id!=null){
    const factor=boss?1.8:1.55;
    g.drawImage(entryCard(id,variant),Math.round(cx-78*factor),225-86*factor,156*factor,86*factor);
@@ -8726,7 +9637,7 @@ function journeyScene(left,right,leg,supply,boss){
   }
   if(on)px(cx-75,221,150,5,color);
   if(!supply){
-   uiText(wildChoice(j)?(j?'Vilnius   ·   Old Street':'Prague   ·   Courtyard'):homeLabel(id),cx,246,22,color,'center',w-12,500)
+   uiText(wildChoice(j)?(homeStreets[o.road.venue][0]+'   ·   '+o.road.title):homeLabel(id),cx,246,22,color,'center',w-12,500)
   }
  });
  for(let i=0;i<58;i++){
@@ -8755,15 +9666,16 @@ function journeyScreen(left,right){
   const {cx,w}=routeSlot(i),x=cx-w/2,on=i===cursor;
   const fg=on?'#25162b':cream,muted=on?'#57392b':mute;
   const elite=o.label==='INDUSTRIAL',rare=o.plan?.variant!=null,secret=!!DEFS[o.entry]?.secret;
-  const hue=on?'#3e2a1c':boss||elite?'#ff9d98':secret?'#ddadff':'#8de6da';
+  const hue=on?'#3e2a1c':wildChoice(i)?'#8de6da':boss||elite?'#ff9d98':secret?'#ddadff':'#8de6da';
   uiBoxFill(x,342,w,135,on?'#a56528':'#0b081b');
   uiBoxFill(x,337,w,135,on?gold:'#2b2544');
   px(x+4,337,w-8,3,on?'#ffec99':'#4c4365');
   const row=(str,y,size,color=fg,wt=600)=>uiText(str,cx,y,size,color,'center',w-23,wt);
   if(wildChoice(i)){
-   row(i?"Save Babushka's house":'Clear the courtyard',361,25);
-   row(i?'City Hall marked it for demolition.':'Fight three wild buildings.',395,20,muted,500);
-   row(i?'Knock off the red X.':'Throw them at half HP.',421,20,muted,500);
+   const route=o.road;
+   row(route.goal,361,25);
+   row(route.wave.length+' wild buildings',394,22,muted,500);
+   row(route.tip,421,21,muted,500);
    row('+20 scrap   ·   One upgrade',452,20,hue);
    return
   }
@@ -8783,7 +9695,7 @@ function journeyScreen(left,right){
    return
   }
   const d=DEFS[o.entry],danger=secret||elite;
-  const rating=secret?'Secret':elite?(rare?'Rare elite':'Elite'):o.label==='RIVAL'?'Rival':'Standard';
+  const rating=secret?'Secret':districtRival()&&city.rivals?.includes?.(o.entry)?'Rematch':elite?(rare?'Rare elite':districtRival()?'Armored':'Elite'):districtRival()?rivalRank():o.label==='RIVAL'?'Rival':'Standard';
   const base=danger?Math.round(d.hp*1.25):d.hp,hp=validNight(city.night)&&!daily?Math.ceil(base*(1+.08*city.night)):base;
   const money=secret?60:rare?65:elite?45:20;
   const bonus=secret?fighterReady(o.entry)?'Better upgrades':'Win to unlock':elite&&o.plan?routeCopy(perks[o.plan.gear][0])+' offered':o.aid?.label;
@@ -9629,7 +10541,7 @@ function finalEdition(){
   cardStamp(cx,254,'KO   /   '+lossCopy(pl.defeatBy),red,bar);
   const phaseTip=en.core?.visible&&daily?.rule!==2&&['special','wave','heavy','slam'].includes(pl.defeatBy)?
     [null,'Block the rush. Jab as the arm drops.','Step back to bait the uppercut.','Clear both waves with one jump.'][en.d.boss]:'';
-  const hint=({1:'Block both jabs. Throw at half HP.',2:'Block the charge. Hit the open shutter.',3:'Jump the wave. Hit the coils as they cool.',4:'Block the lunge. Counter as it stops.',5:'Jump the steam when the gauge fills.',6:'Block both swings. Hit back to free the house.'})[en.wild]||phaseTip||retryHelp(pl.defeatBy),sentences=hint.split('. ');
+  const hint=({1:'Block both jabs. Throw at half HP.',2:'Block the charge. Hit the open shutter.',3:'Jump the wave. Hit the coils as they cool.',4:'Block the lunge. Counter as it stops.',5:'Jump the steam when the gauge fills.',6:'Block both swings. Hit back to free the house.'})[en.wild]||(streetMoves[en.wild]?streetMoves[en.wild].hint+'. Counter as it stops.':'')||phaseTip||retryHelp(pl.defeatBy),sentences=hint.split('. ');
   if(sentences.length===1&&hint.length>31){
    const parts=hint.split(' ');let a=0;
    while(a<parts.length-1&&parts.slice(0,a+1).join(' ').length<=hint.length*.6)a++;
@@ -10399,7 +11311,7 @@ function openAux(which){
   const journeyGuide=()=>{
    if(!city||guestDuel||lesson)return;
    heading('Your run');
-   pair('12 stops','Clear the street, restock, beat a rival, then face the boss. Bosses guard stops 4, 8 and 12.');
+   pair('12 stops','Fight 3, 4 and 5 wild buildings at stops 1, 5 and 9. Restock, beat a rival, then break the boss shell to reveal its pilot.');
    pair('Supplies',hasStop(8)?'At stops 2, 6 and 10, visit one place. You can buy several items in the Garage or Scrap Shop.':'Choose one free boost at stops 2 and 6. Beat the boss at stop 8 to open the shops at stop 10.');
    pair('Scrap','Win fights and land hits to earn scrap. Spend it on repairs and gear. Each new run starts at zero.');
    pair('XP','Keep your XP between runs to unlock more pilots, paint and starter kits.')
@@ -10805,7 +11717,7 @@ function startTake(){if(labActive())return;
  if(!lesson){latestDuel=guestDuel?.code||encodeDuel();duelStatus=''}
 }
 function reelMetadata(){
- return {name:homeStreets[venue][0],site:venue,left:selected,right:frameId(en.d),pi:playerPilot(),ri:localPilot(),duel:latestDuel}
+ return {name:homeStreets[venue][0],site:venue,left:selected,right:frameId(en.d),pi:playerPilot(),ri:localPilot(),masked:hiddenPilot(),wild:en.wild,duel:latestDuel}
 }
 function markHighlight(rank,title,details={}){
  if(lesson||!latestDuel||!reelStory||typeof labActive==='function'&&labActive())return;
@@ -11022,7 +11934,12 @@ function clipFrame(c,i,frames,title){
   q.save();q.translate(x,badges-24);
   if(flip)q.scale(-1,1);
   box(-55,-55,110,110,flip?pink:ice);
-  q.drawImage(pilots,pilotX(pi),pilotY(pi,0),72,72,-51,-51,102,102);q.restore();
+  if(flip&&meta.masked){
+   box(-51,-51,102,102,'#141630');q.scale(-1,1);
+   const tile=meta.wild?streetTiles[meta.wild]:entryCard(id);
+   if(tile)q.drawImage(tile,-59,-39,118,78)
+  }else q.drawImage(pilots,pilotX(pi),pilotY(pi,0),72,72,-51,-51,102,102);
+  q.restore();
   caption(shortName(DEFS[id]),x,badges+68,288,4,flip?pink:ice)
  };
  name(183,meta.left,meta.pi,false);name(537,meta.right,meta.ri,true);
@@ -11587,9 +12504,10 @@ function rememberStreet(){
  const m=districtMemory||{veterans:[]};
  if(city&&!daily){
   if(en.wild){
-   city.paper=city.oldStreet?(pl.hp>0?'Vilnius   /   Demolition cancelled':'Vilnius   /   Street closed'):pl.hp>0?'Prague   /   KIOSK closed for repairs':'Prague   /   Power cut';return
+   const way=currentStreet();
+   city.paper=homeStreets[way.venue][0]+'   /   '+(pl.hp>0?way.news:way.title+' closed');return
   }
-  city.paper=localPaper();saveMeeting(m);
+  city.paper=localPaper();if(!districtRival())saveMeeting(m);
   if(pl.hp<=0)m.grudge={id:city.foe};
   else if(en.rivalScar){if(m.grudge?.id===city.foe)delete m.grudge;city.grudge=null}
  }
@@ -11628,14 +12546,41 @@ function comboTip(id){
 var phase='title',pt=0,stage=1,pl=null,en=null,cutin=null,T=0;
 // The courtyard is one encounter. Only its active defender can attack.
 // The next building is already visible when its neighbour lands on it.
-const wildNames=['','KIOSK','Garage','Transformer','Bus Stop','Bathhouse',"Babushka's House"];
-const wildColors=['','#ffbb67','#87e2d6','#b6a7ff','#99e1ff','#ffb98a','#99eecf'];
-function wildCourtyard(){return !!(city?.street&&city.stop===1&&!daily&&!guestDuel&&!survival&&!lesson)}
-function districtRival(){return !!(city?.districtOne&&city.stop===3&&!daily&&!guestDuel&&!survival&&!lesson)}
-function streetFoe(k,x,face){
- const spec=wildModel(k),hp=[[0,26,34,36,25,33,40],[0,34,44,46,32,41,52],[0,39,50,53,39,49,61]][skill()][k];
- const d={...DEFS[0],...spec,playerId:0,wild:k,hp,name:wildNames[k].toUpperCase(),spd:[0,350,234,242,320,219,245][k],ai:{...DEFS[0].ai,dmg:1}};
- const f=mkF(d,x,face,false);
+// Pick a street, keep its order through retries. The venue is a skyline ID.
+// The entries in each wave are wild models and never index the pilot roster.
+const boroughs=[
+ [
+  {venue:5,title:'Courtyard',wave:[1,2,3],goal:'Clear the courtyard',tip:'Throw them at half HP.',news:'KIOSK closed for repairs'},
+  {venue:12,title:'Old Street',wave:[4,5,6],goal:"Save Babushka's house",tip:'Knock off the red X.',news:'Demolition cancelled'}
+ ],[
+  {venue:1,title:'Tram Line',wave:[7,8,19,9],goal:'Restart the trams',tip:'Watch for two radio pulses.',news:'The first tram runs again'},
+  {venue:6,title:'Heat Works',wave:[10,11,20,12],goal:'Cool the plant',tip:'Jump when the vents open.',news:'Heating restored'}
+ ],[
+  {venue:7,title:'Fish Quay',wave:[13,21,14,22,15],goal:'Relight the harbour',tip:'Block the crane hook.',news:'Lighthouse back on duty'},
+  {venue:13,title:'Floodgate',wave:[16,23,24,17,18],goal:'Drain the docks',tip:'Leap over both waves.',news:'Water back below the quay'}
+ ]
+];
+const wildNames=['','KIOSK','Garage','Transformer','Bus Stop','Bathhouse',"Babushka's House",
+ 'Signal Box','Tram Depot','Clock Tower','Foundry','Boiler Plant','Cooling Tower',
+ 'Fish Market','Dock Crane','Lighthouse','Pump House','Dry Dock','Water Tower',
+ 'Radio Shop','Grain Silo','Ferry Terminal','Cold Store','Customs Gate','Lifeboat Station'];
+const wildColors=['','#ffbb67','#87e2d6','#b6a7ff','#99e1ff','#ffb98a','#99eecf',
+ '#ffca69','#ff9081','#94efd6','#ffa56e','#89e3ff','#bcffeb',
+ '#8cfedc','#ffbe57','#ff927b','#82dcff','#ff9390','#80e6ff',
+ '#e6acff','#ffda7c','#95efff','#b9f4ff','#92e9ca','#ff9874'];
+const wildArms=[null,null,null,null,null,null,null,
+ [58,24],[76,21],[59,42],[71,27],[70,32],[73,39],
+ [65,28],[61,37],[44,36],[68,27],[78,22],[63,36],
+ [60,24],[69,32],[72,27],[67,26],[66,27],[69,31]];
+function wildCourtyard(){return !!(city?.street&&city.stop%4===1&&!daily&&!guestDuel&&!survival&&!lesson)}
+function districtRival(){return !!(city&&city.stop%4===3&&!daily&&!guestDuel&&!survival&&!lesson&&!labActive())}
+function rivalRank(){return ['Rookie','Veteran','Elite'][Math.floor((city.stop-1)/4)]}
+function currentStreet(){return boroughs[Math.floor((city.stop-1)/4)][city.oldStreet?1:0]}
+function streetFoe(k,x,face,index=0){
+ const spec=wildModel(k),move=streetMoves[k],hp=move?Math.round(move.hp*[.78,1,1.15][skill()]):
+ [[0,26,34,36,25,33,40],[0,34,44,46,32,41,52],[0,39,50,53,39,49,61]][skill()][k];
+ const d={...DEFS[0],...spec,playerId:0,wild:k,hp,name:wildNames[k].toUpperCase(),spd:move?.spd??[0,350,234,242,320,219,245][k],ai:{...DEFS[0].ai,dmg:1}};
+ const f=mkF(d,x,face,false);f.waveIndex=index;
  if(validNight(city?.night))f.hp=f.dhp=f.limit=Math.ceil(hp*(1+.08*city.night));
  f.aiCd=.25;f.en=0;
  return f
@@ -11646,8 +12591,9 @@ function breakWild(f,kind,dir){
  const dest=at+dir*(flight?352:kind==='jab'?42:94);
  setSt(f,'hit');f.stun=1;f.flashT=.08;f.stasis=0;f.wildCue=0;f.wildActive=false;
  f.kx=f.vx=f.vy=0;f.wave=f.rivet=null;
- const nextAt=flight?dest+dir*55:pl.x+dir*(k%3===1?528:465);
- const next=k%3?streetFoe(k+1,nextAt,-dir):null;
+ const nextAt=flight?dest+dir*55:pl.x+dir*(f.waveIndex===0?528:465);
+ const index=f.waveIndex+1,nextKind=currentStreet().wave[index];
+ const next=nextKind?streetFoe(nextKind,nextAt,-dir,index):null;
  if(next){next.t=0;next.pose=POSE.block.slice()}
  f.wildDown={time:0,dir,flight,at,y:f.y,dest,landing,next,nextAt,cracked:false};
  if(k===6){
@@ -11667,7 +12613,7 @@ function wreckWild(f){
  const roll=rng(731+41*k);
  for(const w of f.wins)w.broken=true;
  drawWins(f);
- const ink=['','#b95745','#50858c','#7770b2','#447ee5','#bc604f','#bf8153'][k];
+ const ink=['','#b95745','#50858c','#7770b2','#447ee5','#bc604f','#bf8153'][k]||f.d.c.face;
  for(let i=0;i<14;i++){
   const side=i%2?-1:1;
   P({k:i%4?'deb':'glass',x:x+(roll()-.5)*95,y:y-roll()*85,z:25,vz:roll()*120,vx:side*(65+roll()*270),vy:-100-roll()*350,
@@ -11790,12 +12736,11 @@ function startFight(i){clash=null;airClaimed=false;flightLeg=null;airDelay=0;unl
  if(i===1)score=0;
  notice=null;hitstop=0;shake=0;stage=i;streetEvent=Math.floor(rng((city?.seed??1741)+stage*27191+(city?.attempt||0)*1777)()*32);rollEnemy(i);blasts.length=0;paintDistrict();resetStreet();killF(pl);killF(en);
  camX=900;zoom=.41;pl=mkF(playerFrame(selected),520,1,true);pl.hp=pl.dhp=hp;pl.en=Math.min(100,25*build[4]);if(wildCourtyard()){
-  pl.x=688;en=streetFoe(city.oldStreet?4:1,1112,-1);enemyRoll={round:1,ids:[],levels:perks.map(()=>0)}
+  pl.x=688;en=streetFoe(currentStreet().wave[0],1112,-1);enemyRoll={round:i,ids:[],levels:perks.map(()=>0)}
  }else en=mkF(rival(i),1280,-1,false);
  en.en=25*en.mods[4];
  if(city){
-  en.streetStory=en.wild?null:oldStory();
-  if(districtRival()&&city.clearedStreet&&!en.streetStory)en.streetStory={played:false,chat:city.oldStreet?['You saved her house?','She made me stay for tea.']:['You fought a kiosk?','It threw the first punch.']};
+  en.streetStory=en.wild||districtRival()?null:oldStory();
   city.wonTrim=null;city.changeAt=12;en.rivalScar=!!(!en.wild&&!daily&&city.grudge&&city.grudge.id===city.foe&&(stage===3||en.d.boss||en.d.secret));applyPaint(pl);
   pl.en=Math.min(100,pl.en+city.bonus+Math.min(100,25*(city.attempt-1)));
   if(themedGear())en.base.set(districtTints[city.variant]);
@@ -13993,15 +14938,15 @@ function cycleView(){
 }
 viewCycle.onclick=cycleView;displayView();
 const streetTiles=[];
-function wildChoice(i){return city?.districtOne&&city.stop===1&&i>=0&&i<2&&!daily}
+function wildChoice(i){return !!options[i]?.road}
 function wildIcon(cx,cy,k,p=3,saved=false){
- const key=saved?7:k;let tile=streetTiles[key];
+ const key=saved?0:k;let tile=streetTiles[key];
  if(!tile){
   const w=104,h=84,f=streetFoe(k,0,-1);f.freed=saved;
   tile=document.createElement('canvas');tile.width=w;tile.height=h;
   const buf=new Uint8ClampedArray(w*h*4);
   syncF(f);f.m.root.rotation.y=Math.PI+.35;
-  projectKit(f.m.root,f,{viewW:w,height:h,origin:w/2+(k===6?8:k>3?5:0),groundY:h-6,zoom:k===6?.24:k>3?.273:.32,camX:0,rgb:new Uint32Array(buf.buffer),depth:new Float32Array(w*h).fill(-1e6)});
+  projectKit(f.m.root,f,{viewW:w,height:h,origin:w/2+(k===6?8:k>3?5:0),groundY:h-6,zoom:k>=7?([11,12,15,18].includes(k)?.218:k===14?.237:.247):k===6?.24:k>3?.273:.32,camX:0,rgb:new Uint32Array(buf.buffer),depth:new Float32Array(w*h).fill(-1e6)});
   tile.getContext('2d').putImageData(new ImageData(buf,w,h),0,0);
   killF(f);streetTiles[key]=tile
  }
@@ -14016,7 +14961,7 @@ function wildHUD(x,w,h,quiet){
  uiBoxFill(x,3,w,h,'#100f26',6);px(x+7,2,w-14,4,ink);
  wildIcon(x+w-(quiet?32:44),h/2+3,k,quiet?2.45:3.72,f.freed);
  uiText(wildNames[k],x+13,20,23,'#fff5de','left',len-82,700);
- uiText((1+(k-1)%3)+' / 3',end,20,22,ink,'right',78,700);
+ uiText((f.waveIndex+1)+' / '+currentStreet().wave.length,end,20,22,ink,'right',78,700);
  if(f.freed){
   const y=quiet?41:55;
   uiBoxFill(x+11,y-13,len,27,'#1b484e',4);
@@ -14033,15 +14978,16 @@ function wildHUD(x,w,h,quiet){
  px(mark-1,y-1,2,thick+2,streetWeak(f)?'#7df0da':'#ffedab');
  if(quiet)return;
  const key=touchMode?'Tap Grab':padHints()?'LB':keyLabels.grab;
- const prompt=f.wildDown?f.wildDown.flight&&!f.wildDown.cracked?'Airborne!':k===6?'House saved!':k===3?'Street clear':'Down!':
+ const prompt=f.wildDown?f.wildDown.flight&&!f.wildDown.cracked?'Airborne!':k===6?'House saved!':!f.wildDown.next?'Street clear':'Down!':
  f.st==='caught'?'Got it!':throwable(pl,f)?key+' to throw':
  streetWeak(f)&&streetOpen(f)&&!pl.cargo?(Math.abs(pl.x-f.x)>=219?'Move in to throw':'Throw at half HP'):
  f.wildSpent||f.st==='hit'?'Hit back!':
- k===1&&f.wildHop&&f.st!=='wild'&&f.st!=='jab'?'Throw at half HP':['','Block both jabs','Block the charge','Jump the shockwave','Block the lunge','Jump the steam','Block both swings'][k];
+ k===1&&f.wildHop&&f.st!=='wild'&&f.st!=='jab'?'Throw at half HP':streetMoves[k]?.hint||['','Block both jabs','Block the charge','Jump the shockwave','Block the lunge','Jump the steam','Block both swings'][k];
  uiText(prompt,x+12,h-14,20,'#fff3d4','left',len,600)
 }
+function hiddenPilot(){return districtRival()||wildCourtyard()||sealedRoom()}
 function sealedRoom(){
- return city?.stop===4&&en?.d.boss===1&&en.core&&!en.core.visible&&!guestDuel&&!survival&&!labActive()&&!lesson&&!daily
+ return !!en?.d.boss&&city?.stop===4*en.d.boss&&en.core&&!en.core.visible&&!guestDuel&&!survival&&!labActive()&&!lesson&&!daily
 }
 function closedWindows(x,y,size){
  g.save();g.translate(Math.round(x),Math.round(y));g.scale(size/48,size/48);
@@ -14079,7 +15025,7 @@ function hud(){
     fill(30,1,22,gold);
     uiText(!left?'READY':touchMode?'TAP HEAT':padHints()?'RB  /  HEAT':keyLabels.special+'  /  HEAT',start+len/2,41,20,base,'center',len-12,700)
    }else{
-    const ink=left?'YOU':sealedRoom()?'LOCKSTEP':PIL[id].nm;
+    const ink=left?'YOU':hiddenPilot()?shortName(en.d):PIL[id].nm;
     const labelWidth=left?45:Math.max(90,ink.length*13);
     uiText(ink,left?start:start+len,41,20,cream,left?'left':'right',labelWidth,700);
     const gap=labelWidth+12,ew=len-gap,ex=start+(left?gap:0);
@@ -14090,7 +15036,7 @@ function hud(){
   }else{
    uiBoxFill(x,3,w,h,base,6);px(x+7,2,w-14,4,rim);
    portrait(left?x+8:x+w-s-8,12,s,id,!left);
-   const name=left?'YOU':sealedRoom()?'LOCKSTEP':PIL[id].nm;
+   const name=left?'YOU':hiddenPilot()?shortName(en.d):PIL[id].nm;
    const labelWidth=Math.min(190,name.length*18);
    word(name,left?start+labelWidth/2:start+len-labelWidth/2,21,3,cream,labelWidth);
    uiText(Math.ceil(f.hp)+' HP',left?start+len:start,21,24,color,left?'right':'left',134,700);
@@ -14144,7 +15090,7 @@ function hudClassic(){
   uiBoxFill(x,2,w,h,base,6);
   px(x+6,2,w-12,2,rim);
   portrait(face,10,58,who,!left);
-  const title=!left&&sealedRoom()?'LOCKSTEP':(left?'YOU  /  ':'')+PIL[who].nm;
+  const title=!left&&hiddenPilot()?shortName(en.d):(left?'YOU  /  ':'')+PIL[who].nm;
   const high=Math.ceil(f.hp);
   uiText(title,left?start:start+width,18,22,color,left?'left':'right',who===reliefPilot?width-99:211,700);
   uiText(high+' HP',left?start+width:start,18,22,cream,left?'right':'left',99,700);
@@ -14246,7 +15192,7 @@ function roundIntro(){
  panel(.52);
  const headerWidth=Math.max(250,span-2*(menuBtn.offsetWidth+25)*w/cv.clientWidth);
  const place=homeStreets[venue][1];
- const match=sealedRoom()?'Boss':districtRival()&&!en.rivalScar&&!en.streetStory?.loss?'Rival':en.rivalScar||en.streetStory?.loss?'Rematch':en.streetStory&&!en.streetStory.played&&!en.d.boss?'Old friends':city&&rivalIndex[pilotHome(pilot)]===en.d.boss?'Rival':en.d.boss?'Boss':city?(city.elite?'Elite ':'Stop ')+stage:(survival?'Wave ':'Round ')+stage;
+ const match=sealedRoom()?'Boss':districtRival()?(en.rivalScar?'Rematch':en.d.secret?'Secret rival':city.elite?'Armored rival':rivalRank()+' rival'):en.rivalScar||en.streetStory?.loss?'Rematch':en.streetStory&&!en.streetStory.played&&!en.d.boss?'Old friends':city&&rivalIndex[pilotHome(pilot)]===en.d.boss?'Rival':en.d.boss?'Boss':city?(city.elite?'Elite ':'Stop ')+stage:(survival?'Wave ':'Round ')+stage;
  const scene=match+'   ·   '+place+(city?'   ·   '+fightName(localSky()):'');
  px(0,0,w,88,'#110f25c9');
  uiText(scene,cx,46,28,cream,'center',headerWidth,700);
@@ -14262,7 +15208,7 @@ function roundIntro(){
   const d=side<0?pl.d:en.d,id=side<0?playerPilot():localPilot();
   const x=cx+side*(gap-(1-k)*Math.min(54,span*.05)),limit=Math.min(382,span*.37);
   const home=homeLabel(frameId(d));
-  const title=side>0&&sealedRoom()?home:cast[id][0]+'  ·  '+home;
+  const title=side>0&&hiddenPilot()?home:cast[id][0]+'  ·  '+home;
   portrait(x-size/2,209-size/2,size,id,side>0);
   uiText(title,x,110,24,side>0?'#ffc9df':'#bde8ff','center',limit);
   word(shortName(d),x,312,4,cream,limit)
