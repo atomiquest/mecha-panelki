@@ -466,6 +466,9 @@ function snd(k,x=camX,level=1,target=bus,R=Math.random){
  }
  const hiss=(f,e,l,w,o=0,p=0)=>layer(f,e,l,w,o,'noise',p);
  const steel=(f,w,l)=>[1,1.52,2.77,4.14,6.35].forEach((a,i)=>layer(a*f,a*f*.982,l/(1+i*.23),w/(1+i),i*.002));
+ if(k==='rivet'){
+  hiss(3800,420,.087,.19,0);layer(305,68,.094,.36,0,'triangle');steel(902,.03,.095)
+ }
  if(k==='liftBell'){
   steel(483,.041,.32);layer(698,691,.42,.14,0);layer(932,924,.58,.118,.145)
  }
@@ -2581,7 +2584,7 @@ const perks=[
  ['BOILER','HEAT GAIN','+30%','#ffbe65',['00001000','00011000','00011100','01011110','01111110','11100111','01100110','00111100']],
  ['TURBINE','MOVE SPEED','+15%','#81efd5',['00011000','00011100','01011000','11100110','01100111','00011010','00111000','00011000']],
  ['IGNITION','STARTING HEAT','+25 HEAT','#ffd65a',['00001110','00011100','00111000','01111110','00011100','00111000','00110000','01100000']],
- ['CRANE','OBJECT DAMAGE','+50%','#b6abff',['00111100','00011000','00011000','00011100','00000110','01100110','01111110','00111100']],
+ ['CRANE','OBJECT DAMAGE','+25%','#b6abff',['00111100','00011000','00011000','00011100','00000110','01100110','01111110','00111100']],
  ['OVERDRIVE','SPECIAL DAMAGE','+30%','#ff8098',['10011001','01011010','00111100','11111111','11111111','00111100','01011010','10011001']]
 ];
 const tiers=['COMMON','RARE','EPIC','LEGENDARY'];
@@ -2601,10 +2604,11 @@ traitCard('magnet',1,'MAGNET','CAR PICKUP','3X RANGE','66 66 00 66 66 66 7e 3c')
 traitCard('breaker',1,'BREAKER','HOOKS BYPASS','ENEMY BLOCKS','7e f7 ef c3 f7 ef 66 24');
 traitCard('wave',2,'AFTERSHOCK','MISSED HOOKS','FIRE A WAVE','00 10 54 54 fe ff 00 ff');
 traitCard('ice',2,'DEEP FREEZE','3 JABS FREEZE','THE ENEMY','18 99 5a 3c 3c 5a 99 18');
-traitCard('heal',2,'WELDER','UPPERCUTS','HEAL 12 HP','18 18 7e ff ff 7e 18 18');
+traitCard('heal',2,'WELDER','JAB, JAB, HOOK','HEAL 8 HP','18 18 7e ff ff 7e 18 18');
 traitCard('life',3,'REBOOT','REVIVE ONCE','EACH FIGHT','3c 66 c3 99 99 c3 66 3c');
 traitCard('heat',3,'TWIN CORE','FIRST SPECIAL','IS FREE','42 66 77 ff ff 66 24 00');
 traitCard('time',3,'TIME LOCK','PERFECT BLOCK','2S FREEZE','7e 42 24 18 18 24 5a 7e');
+traitCard('rivet',2,'RIVET GUN','HOOK LOADS ONE','JAB AT RANGE','00 60 fe ff 78 30 30 00');
 const has=key=>build[trait[key]]>0;
 let build=perks.map(()=>0),offers=[],focusCard=0;
 function runStats(){
@@ -2632,7 +2636,7 @@ function rollEnemy(round){const R=rollFor(200+round);
  const slots=[0,1,2,3,1,2].slice(0,city?Math.min(6,Math.ceil(round*.46)+(city.elite||round%4===0?1:0)):round);
  if(city?.elite)slots[slots.length-1]=2;
  for(const t of hasStop(1)?slots:[]){const tier=Math.min(t,tierLimit());
-  const pool=rarity.map((r,id)=>id).filter(id=>rarity[id]===tier&&(id!==8||hasStop(2))&&!levels[id]&&!(city&&round%4===0&&(id===trait.life||id===trait.heal)));
+  const pool=rarity.map((r,id)=>id).filter(id=>!(daily?.rule===2&&id===trait.breaker)&&rarity[id]===tier&&(id!==8||hasStop(2))&&!levels[id]&&!(city&&round%4===0&&(id===trait.life||id===trait.heal)));
   if(!pool.length)continue;const pick=pool[Math.floor(R()*pool.length)];
   ids.push(pick);levels[pick]=1
  }
@@ -2678,13 +2682,22 @@ function usablePerk(i){
  return daily.rule!==3||i!==trait.jump
 }
 const availablePair=([a,b])=>pairFits(a,b)&&Math.max(rarity[a],rarity[b])<=tierLimit()&&(!build[a]||!build[b]);
-const canUpgrade=i=>usablePerk(i)&&rarity[i]<=tierLimit()&&(i!==8||hasStop(2))&&(i<7?(i!==4||build[i]<4):!build[i]);
+const campaignCaps=[3,3,2,2,4,2,2];
+ function stackLimit(i){
+  if(survival&&!city&&(i===0||i===1||i===2))return Infinity;
+  return campaignCaps[i]||1
+ }
+ function addLevel(i,n=1){
+  const next=Math.min(stackLimit(i),build[i]+n);
+  if(next>build[i])build[i]=next
+ }
+ const canUpgrade=i=>usablePerk(i)&&rarity[i]<=tierLimit()&&(i!==8||hasStop(2))&&build[i]<stackLimit(i);
 function deal(){const R=rollFor(300+stage);
  const pool=perks.map((v,i)=>i).filter(canUpgrade);
  offers=[];focusCard=0;
  const weights=[52,30,14,4];
  // One premium roll per draft. The boss and the wave before it raise the floor.
- for(let slot=0;slot<3;slot++){
+ for(let slot=0;slot<3&&pool.length;slot++){
   // The final campaign draft is the first chance to equip legendary gear.
   const premium=stage%4===0||(city&&stage===11)?3:stage%4===3||city?.elite?2:1;
   const floor=Math.min(tierLimit(),slot?(city?.elite?1:0):premium);
@@ -2698,14 +2711,42 @@ function deal(){const R=rollFor(300+stage);
   const cards=candidates.filter(i=>rarity[i]===tier),id=cards[Math.floor(R()*cards.length)];
   pool.splice(pool.indexOf(id),1);offers.splice(Math.floor(R()*(slot+1)),0,id)
  }
- branchRewards(stage)
+ if(offers.length)branchRewards(stage);
+ else if(city&&phase==='between')nextStop()
 }
 function freezeFoe(f,seconds){
  f.stasis=Math.max(f.stasis||0,seconds);
  snowBurst(f.x,GY-140,29,370);snd('pane',f.x);
  cue(f,seconds>1?'TIME LOCK':'FROZEN','#85edff')
 }
+// The cartridge only comes from a clean hook. A ranged jab spends it even on a miss.
+function fireRivet(f,o){
+ const dir=f.face,from=f.x+dir*132*f.d.s;
+ f.loadedRivet=false;f.didHit=true;
+ f.rivet={x:from,dir,h:clamp(punchHeight(f,o,false)*.75,142,219),travel:0};
+ snd('rivet',from)
+}
+function moveRivet(f,o,dt){
+ const b=f.rivet;if(!b)return;
+ if(phase!=='fight'||f.hp<=0){f.rivet=null;return}
+ const dx=Math.min(dt*1060,420-b.travel);
+ b.x+=b.dir*dx;b.travel+=dx;b.h-=.13*dx;
+ const near=(o.x-b.x)*b.dir;
+ if(near>=-10&&near<o.d.bw*.40*o.d.s&&-o.y<b.h&&b.h<(164+o.d.bh)*o.d.s-o.y){
+  f.rivet=null;
+  if(o.st==='evade'&&o.tt<.26||o.st==='caught')return;
+  sparks(b.x,GY-b.h,5);
+  if(o.st==='block'&&o.face===-b.dir){snd('block',o.x,.4);return}
+  strike(f,o,6,0,'rivet',b.dir)
+ }else if(b.travel>=420)f.rivet=null
+}
 function perkFX(f){
+ if(f.rivet&&!shot&&phase==='fight'){
+  const b=f.rivet,x=Math.round(sxWorld(b.x)),y=Math.round(groundY-b.h*zoom),d=b.dir;
+  bg.fillStyle='#ff752b';bg.fillRect(x-18*d,y,17*d,1);
+  bg.fillStyle='#ffcb53';bg.fillRect(x-8*d,y-1,8*d,4);
+  bg.fillStyle='#fffbea';bg.fillRect(x-3*d,y-1,4*d,3)
+ }
  if(f.stasis>0&&!f.ruin){
   const x=Math.round(sxWorld(f.x)),y=Math.round(groundY+(f.y-160)*zoom),r=Math.ceil(125*zoom);
   haze(x,y,r*1.6,r*2.6,'#72e8ff54');
@@ -2729,17 +2770,17 @@ function moveWave(dt,f,o){
  if(!w||phase!=='fight'){f.wave=null;return}
  w.x+=w.dir*1080*dt;w.life-=dt;
  if(Math.abs(w.x-o.x)<65&&o.y>-57){
-  f.wave=null;strike(f,o,10,420,'wave',w.dir);snowBurst(w.x,GY,20,360)
+  f.wave=null;strike(f,o,10,420,'wave',w.dir,undefined,undefined,undefined,w.echo);snowBurst(w.x,GY,20,360)
  }else if(w.life<=0)f.wave=null
 }
 function equip(i){
  if(paused||phase!=='between'||pt<.4||offers[i]===undefined)return;
- build[offers[i]]++;clearControls();snd('ui');offers=[];
+ addLevel(offers[i]);clearControls();snd('ui');offers=[];
  medal(3);
  if(city)nextStop();else startFight(stage+1)
 }
 function draftSlot(i){
- return {cx:480+302*(i-1),cy:276,w:284,h:352}
+ return {cx:480+302*(i-(offers.length-1)/2),cy:276,w:284,h:352}
 }
 // Half-pixel origin keeps the vertical stems two pixels wide at this size.
 function caption(s,x,y,c,max){
@@ -2772,26 +2813,32 @@ const perkFilms=(()=>{
   }
   foe=null;films=[];frameCache.clear();key=''
  }
+ // Pixel art stays at native resolution. Reuse 44 poses per full stride
+ // and sample the short attack clips independently of card movement.
+ const period=2.68,steps=44;
+ const magnify=(d,small=false)=>Math.min(.168,(small?37:52)/((d.bh+roofClearance(d))*d.s));
+ const strideWidth=f=>gait(f)[0]*f.d.s*magnify(f.d);
  function still(f,id,state,t,small=false){
-  const n=Math.max(0,Math.round(t*20)),k=[id,state,n,+small].join('/');
+  const walk=state==='walk',fps=economy?20:30;
+  const n=walk?Math.round(t*steps)%steps:Math.max(0,Math.round(t*fps));
+  const k=[id,state,n,+small].join('/');
   let im=frameCache.get(k);if(im)return im;
   const {d}=f,face=f.face;
-  f.t=n*.05+2;f.tt=n*.05;f.st=state;f.vy=state==='jump'?n*93-930:0;
+  f.tt=walk?n/60:n/fps;f.t=f.tt+2;f.st=state;f.vy=state==='jump'?f.tt*1860-930:0;
   f.flashT=0;f.stun=.40;f.x=0;f.y=0;f.en=100;f.charge=0;f.pose=POSE.idle.slice();
   f.finisher=state==='upper';
   if(f.finisher)f.st='heavy';
   if(state==='raise')f.pose=POSE.sup.slice();
   if(state==='down')f.pose=POSE.ko.slice();
   if(state==='land')f.pose=POSE.sdown.slice();
-  if(state==='walk')f.x=face*n*14;
-  if(f.body){f.body.name=null;f.body.stride=0;f.body.time=f.t}
+  // A pose is always centred on its root. Only actor() moves the sprite.
+  // Seed the gait directly instead of advancing the camera after syncF.
   syncF(f);animateEquipment(f);f.m.root.rotation.y=face>0?-.3:Math.PI+.30;
-  entrances.playBody(f,{d:face>0?foe.d:playerFrame(selected),x:f.x+face*232,y:0});
-  if(state==='walk'){
-   f.x+=face*n*14;f.t+=.10;entrances.playBody(f,{d:foe.d,x:f.x+face*232,y:0})
-  }
-  const limit=(d.bh+roofClearance(d))*d.s;
-  view.zoom=Math.min(.168,(small?37:52)/limit);
+  const target={d:face>0?foe.d:playerFrame(selected),x:face*232,y:0};
+  if(walk&&!f.body)entrances.playBody(f,target);
+  if(f.body){f.body.name=null;f.body.stride=walk?n:0;f.body.time=f.t}
+  entrances.playBody(f,target);
+  view.zoom=magnify(d,small);
   view.camX=f.x;view.rgb.fill(0);view.depth.fill(-1e6);
   projectKit(f.m.root,f,view);
   entrances.releaseBody(f);
@@ -2818,7 +2865,7 @@ const perkFilms=(()=>{
   return im
  }
  function prepare(){
-  const next=selected+'|'+paint+'|'+venue+'|'+offers.join(',')+'|'+build.join(',');
+  const next=economy+'|'+selected+'|'+paint+'|'+venue+'|'+offers.join(',')+'|'+build.join(',');
   if(next===key)return;
   clear();key=next;
   foe=make(selected===1?0:1,null);
@@ -2883,7 +2930,20 @@ const perkFilms=(()=>{
   const brownout=(id===0||id===13)&&activePair(hero,6);
   const dynamo=(id===3||id===4)&&activePair(hero,7);
   const arc=(id===6||id===16)&&!salvage&&activePair(hero,8);
-  if(brownout){
+  if(id===trait.rivet){
+   const y=33,x=36;
+   const hit=.54,fire=1.48,land=1.82;
+   const target=71+37*(ease(.54,.94)-ease(2.16,2.68));
+   victim(target,t<1.38?hit:land);
+   if(t<1.19)strikePose(x,.16,true);else strikePose(x,1.31);
+   star(54,34,hit,gold,.78);
+   if(t>=hit&&t<fire){rect(x+5,y-2,7,5,'#4e3447');rect(x+6,y-1,5,3,gold);rect(x+8,y,3,1,snow)}
+   if(t>=fire&&t<land){
+    const z=55+45*(t-fire)/(land-fire);
+    rect(z-10,y,12,1,'#ff994a');rect(z-4,y-1,6,3,gold);rect(z,y-1,3,2,snow);
+   }
+   star(55,y,fire,ice,.57);star(97,y,land,gold,.77)
+  }else if(brownout){
    const at=.97,breaks=ease(at,1.21);
    victim(86+21*bump(at,1.41,2.52),at,t<at?'block':'idle');
    if(t>.21&&t<at)rect(72,20,2,27,ice);
@@ -2891,8 +2951,9 @@ const perkFilms=(()=>{
    star(73,32,at,ice);meter(85,6,46,.84-.18*breaks,gold)
   }else if(dynamo){
    const at=.99,slide=ease(.83,1.1)-ease(1.95,2.58),x=54-28*slide;
-   actor(true,94-13*bump(.51,at,1.57),t>.61&&t<1.46?'heavy':'idle',Math.max(0,t-.61)*.88);
-   actor(false,x,t>.82&&t<1.18?'evade':t>1.95?'walk':'idle',t>.82&&t<1.18?t-.82:t%1);
+   const swing=t>.61&&t<1.46,evade=t>.82&&t<1.18,walk=t>1.95&&t<2.58;
+   actor(true,94-13*bump(.51,at,1.57),swing?'heavy':'idle',swing?(t-.61)*.88:0);
+   actor(false,x,evade?'evade':walk?'walk':'idle',evade?t-.82:walk?(x-26)/strideWidth(hero):0);
    if(t>.88&&t<1.17)for(let k=0;k<3;k++)rect(x+15+k*3,40+k*5,12-k,1,ice);
    meter(5,6,46,.25+.18*ease(at,1.21),gold)
   }else if(arc){
@@ -2931,9 +2992,17 @@ const perkFilms=(()=>{
    star(73,32,h,id===13?ice:gold,blast?1.55:1);
    if(blast){meter(7,5,44,id===18?1:1-ease(.93,1.07),gold);if(t>=h&&t<1.51)wave(67,58*ease(h,1.46),'#ffb255')}
   }else if(id===3){
-   const going=t>.14&&t<1.43,x=24+83*ease(.14,1.43)-83*ease(1.96,2.61);
-   if(going){for(let j=0;j<4;j++)rect(x-21-j*4,32+j*5,12+j,1,j%2?ice:'#a6a4ef')}
-   actor(false,x,going||t>1.96?'walk':'idle',t%1.1)
+   // Track a forward run. One road tile and an integer number of strides
+   // pass per loop, so the planted foot tracks the ice through the seam.
+   const u=t/period,travel=13*(1-Math.cos(2*Math.PI*u)),x=55+travel;
+   const shift=Math.round(W*u),cycles=Math.round(W/strideWidth(hero));
+   q.drawImage(f.bg,0,59,W,H-59,-shift,59,W,H-59);
+   q.drawImage(f.bg,0,59,W,H-59,W-shift,59,W,H-59);
+   for(let j=0;j<3;j++){
+    const v=(u*5+j*.37)%1,span=Math.round((8+j*2)*Math.sin(Math.PI*v));
+    rect(x-12-v*26-span,31+j*10,span,1,j===1?ice:'#a6a4ef')
+   }
+   actor(false,x,'walk',cycles*(u+travel/W))
   }else if(id===9||id===10){
    const dive=meteor||id===10;
    const boost=meteor||id===9,ht=boost?bump(.21,.62,1.29)*14+bump(.76,1.15,1.71)*21:bump(.42,1.08,1.71)*23;
@@ -3007,17 +3076,18 @@ const perkFilms=(()=>{
  }
  function paintAll(){
   prepare();
-  const fps=economy?10:16,clock=Math.floor(pt*fps);
+  // Make frame zero repeat exactly, including on the low-effects setting.
+  const fps=economy?30:60,count=Math.round(period*fps),clock=Math.floor(pt*fps)%count;
   for(let j=0;j<films.length;j++){
    const f=films[j],sample=stillMotion?.matches?0:clock;
    if(sample===f.stamp)continue;
    f.stamp=sample;
-   const pose=[1.11,1.02,1.35,.86,1.36,1.50,1.06,.77,1.19,1.1,1.62,1.02,.65,1.01,1.27,1.96,1.9,1.44,.95,1.68][f.id];
+   const pose=[1.11,1.02,1.35,.86,1.36,1.50,1.06,.77,1.19,1.1,1.62,1.02,.65,1.01,1.27,1.96,1.9,1.44,.95,1.68,1.64][f.id];
    const poster=(f.id===0||f.id===13)&&activePair(f.hero,6)?1.06:
     (f.id===3||f.id===4)&&activePair(f.hero,7)?1.05:
     (f.id===6||f.id===16&&!activePair(f.hero,5))&&activePair(f.hero,8)?1.22:
     (f.id===7||f.id===15)&&activePair(f.hero,4)?1.54:(f.id===8||f.id===16)&&activePair(f.hero,5)?1.23:pose;
-   frame(f,stillMotion?.matches?poster:((sample/fps+j*.56+.07)%2.68))
+   frame(f,stillMotion?.matches?poster:((sample*period/count+j*.56+.07)%period))
   }
  }
  return {clear,paintAll,tile:j=>films[j].tile}
@@ -3039,12 +3109,12 @@ function draft(){
  // Each effect uses two deliberately short lines, even in a 568-pixel landscape.
  const effects=[
   ['Punch damage','+15%'],['Damage taken','−10%'],['Heat gain','+30%'],
-  ['Move speed','+15%'],['Starting heat','+25'],['Thrown objects','+50%'],
-  ['Special damage','+30%'],['Jabs pull rivals','closer to you'],['Lift an object','+30 heat'],
+  ['Move speed','+15%'],['Starting heat','+25'],['Thrown objects','+25%'],
+  ['Special damage','+30%'],['Jabs pull rivals','closer to you'],['Lift an object','+30 Heat'],
   ['Jump again','in midair'],['Midair hooks','slam down'],['Perfect blocks','return 12 damage'],
   ['Vehicle pickup','3× range'],['Hooks break','through blocks'],['Missed hooks','send out a wave'],
-  build[7]?['Winch pulls','then freezes']:['Three jabs','freeze your rival'],['Uppercuts','restore 12 HP'],['Revive once','per fight'],
-  ['First special','costs no heat'],['Perfect blocks','freeze for 2s']
+  build[7]?['Two jabs','pull and freeze']:['Three jabs','freeze your rival'],['Jab, jab, hook','Heal 8 HP'],['Revive once','35% HP, full Heat'],
+  ['First special','keeps full Heat'],['Perfect blocks','freeze for 2s'],['Hook loads 1','Jab at range']
  ];
  const combos=offers.map(comboTip),hasTips=combos.some(Boolean);
  perkFilms.paintAll();
@@ -3057,7 +3127,7 @@ function draft(){
   for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(icon[r][c]==='1')px(left+15+c*3,top+11+r*3,3,3,r<2?cream:color);
   const promise=city?.elite&&city.routeGear===id;
   uiText(promise?'Elite pick  ·  '+hubLabel(tiers[tier]):hubLabel(tiers[tier]),cx,top+23,promise?20:22,color,'center',174);
-  if(build[id])uiText('×'+build[id],cx+110,top+23,21,'#e1dded','center',50);
+  if(build[id])uiText('×'+Math.min(build[id]+1,stackLimit(id)),cx+110,top+23,21,'#e1dded','center',50);
   g.imageSmoothingEnabled=false;
   g.drawImage(perkFilms.tile(j),left+6,top+42,272,140);
   word(name,cx,top+(hasTips?208:216),3,cream,258);
@@ -3944,6 +4014,14 @@ function attachEquipment(f){
   if(build[trait.breaker]){
    for(let j=-1;j<=1;j++)block(hand,j*17,-fist-82,0,12,27,39,brass,j*.16)
   }
+  if(build[trait.rivet]){
+   // Small nailer on the forearm with a single amber cartridge.
+   block(hand,23,-59,0,20,58,27,iron);
+   block(hand,24,-86,0,15,20,21,alloy);
+   block(hand,25,-92,0,17,9,23,iron);
+   block(hand,23,-47,s*14,19,21,4,brass);
+   lamp(hand,23,-47,s*18,13,12,4,'#ffcc55','rivet',15)
+  }
   if(build[trait.wave]){
    block(hand,0,-51,0,57,16,57,iron);
    lamp(hand,0,-51,0,59,8,60,'#d298ff','hook',15)
@@ -3986,10 +4064,10 @@ function animateEquipment(f){
   p.visible=burning;p.scale.y=(f.vy<0?1.38:.48)+.18*Math.sin(T*49+i*3)
  }
  for(const c of k.clocks)c.rotation.z=(f.isP?en:pl).stasis>0?0:-T*2.7;
- const live={jet:burning,flame:burning,run:f.st==='walk',guard:f.st==='block',hook:f.st==='heavy',jab:f.st==='jab',
+ const live={rivet:!!f.loadedRivet,jet:burning,flame:burning,run:f.st==='walk',guard:f.st==='block',hook:f.st==='heavy',jab:f.st==='jab',
   dive:f.st==='dive',carry:!!f.cargo,heat:f.en>=100||cutin?.left===f.isP,life:!f.rebooted,twin:!f.twinUsed,clock:(f.isP?en:pl).stasis>0};
  for(const l of k.lamps){
-  l.hot=live[l.mode];l.off=!!f.ruin||(l.mode==='life'&&f.rebooted)||(l.mode==='twin'&&f.twinUsed);
+  l.hot=live[l.mode];l.off=!!f.ruin||(l.mode==='rivet'&&!f.loadedRivet)||(l.mode==='life'&&f.rebooted)||(l.mode==='twin'&&f.twinUsed);
   l.m.emit=l.off?0:l.m.lit
  }
 }
@@ -4713,7 +4791,8 @@ function detonate(v,enemy){
  // Keep the damage proportional to speed. Ease visual size to fit the courtyard.
  const ratio=v.speed/(v.bus?660:780),boost=1-1/ratio;
  const amp=(v.bus?1.32:1)*(1+1.32*boost);
- const damage=Math.round((v.prop==null?(v.bus?32:21):roadside[v.prop].damage)*ratio),kick=(v.bus?810:620)*(1+boost);
+ const distancePower=clamp(ratio/(activePair(v.owner,1)?1.45:1),1,1.35);
+ const damage=Math.round((v.prop==null?(v.bus?32:21):roadside[v.prop].damage)*distancePower),kick=(v.bus?810:620)*(1+boost);
  if(v.prop==null){wrecks.push({x,bus:v.bus});dent(x,amp)}
  v.spent=true;v.missile=false;v.flying=false;v.trail=[];
  const blast={x,y,miss:!enemy,amp,boost,t:0,seed:Math.floor(R()*999)};blasts.push(blast);
@@ -4843,6 +4922,7 @@ function retryHelp(kind){
   heavy:'Block as the shoulder turns. Jab during recovery.',
   breaker:'That hook breaks guards. Double-tap away to dodge.',
   toss:'Step back when they get close enough to grab.',
+  rivet:'Block the shot. Hooks reload it.',
   wave:'Jump over the wave, then close the gap.',
   counter:'They timed your punch. Pause before the next one.',
   upper:'Block after two jabs to stop the uppercut.',
@@ -4907,7 +4987,7 @@ function pickupCue(){
  if(!holding){g.fillRect(x-4,y-18,8,2);g.fillRect(x-2,y-20,4,2)}
 }
 
-function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
+function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle,echo=false){
   const airborne=o.y< -50;const blocked=o.st==='block'&&o.face===-dir&&!(kind==='heavy'&&a.st==='heavy'&&equipped(a,'breaker'));const ix=kind==='vehicle'?px-cam:o.x-o.d.bw*.40*o.d.s*dir-cam,iy=kind==='vehicle'?py:kind==='toss'?GY+o.y-(141+o.d.bh*.18)*o.d.s:kind===a.st&&(kind==='jab'||kind==='heavy')?GY-punchHeight(a,o,kind==='heavy'):GY-(kind==='slam'?85:((kind==='heavy'?.74:.55)*o.d.bh+167)*o.d.s)+o.y;
   if(phase==='ko')return;
   if(a.isP)a.guardMark=o.st==='block'&&!blocked;
@@ -4936,11 +5016,11 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
    return
   }
   if(o.st==='caught'&&kind!=='toss')return;
-  if(kind!=='vehicle'){
+  if(kind!=='vehicle'&&kind!=='rivet'){
    const heavy=!blocked&&kind!=='jab';
    hitArt={x:ix+cam,y:iy,dir,heavy,block:blocked,perfect:blocked&&o.parry>=T&&['jab','heavy'].includes(kind)&&a.st===kind,life:heavy?.24:.18,at:T}
   }
-  if(a.isP&&prototypeOn(2)&&outage)dmg*=2;
+  if(kind!=='rivet'&&a.isP&&prototypeOn(2)&&outage)dmg*=2;
   if(a.isP&&a.st==='heavy'&&kind==='heavy'&&a.charge>0){dmg*=1+a.charge*.85;kb+=620*a.charge;if(!blocked&&a.charge>=.98)medal(1)}
   if(blocked&&o.parry>=T&&['jab','heavy'].includes(kind)&&['jab','heavy'].includes(a.st)){
    if(o===pl&&reelStory&&!lesson)reelStory.blocked=T;
@@ -4948,7 +5028,7 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
    if(o.isP)fightNotes(o).perfect++;o.parry=-1;gain(o,20);a.stun=.62;a.kx=-dir*310;setSt(a,'hit');a.combo=0;
    snd('block',o.x);sparks(ix+cam,iy,28);flash(ix+cam,iy,80);hitstop=.115;impactDrop(.08);quake(7);cue(o,'PERFECT BLOCK','#7efffa');
    if(equipped(o,'counter'))strike(o,a,12,310,'counter',-dir);
-   if(activePair(o,2)&&phase==='fight'){o.wave={x:o.x,dir:-dir,life:.75};cue(o,'ECHO GUARD')}
+   if(activePair(o,2)&&phase==='fight'){o.wave={x:o.x,dir:-dir,life:.75,echo:true};cue(o,'ECHO GUARD')}
    if(mutated(o,2)){o.twinUsed=false;gain(o,45);cue(o,'INFINITE LOOP')}
    if(equipped(o,'time')&&a.hp>0)freezeFoe(a,a.isP?.8:2);
    openBossGrip(a);
@@ -4957,22 +5037,29 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
   {
    const build=a.mods;
    const basic=(kind==='heavy'||kind==='jab')&&a.st===kind;
-   const boost=kind==='vehicle'?build[5]*.50:basic?build[0]*.15:power?build[6]*.30:0;
+   const boost=kind==='vehicle'?build[5]*.25:basic?build[0]*.15:power?build[6]*.30:0;
+   if(basic&&a.finisher&&!blocked)dmg+=5;
    dmg*=1+boost
-  }dmg*=Math.pow(.9,o.mods[1]);
+  }
   dmg*=a.isP?1:[.67,1,1.22][skill()]*a.d.ai.dmg*(city?.elite?1.18:1)*(survival?1+Math.min(1.3,(stage-1)*.055):1);
+  if(kind==='vehicle')dmg=Math.min(dmg,(o.limit||o.d.hp)*.65);
+  dmg*=Math.pow(.9,o.mods[1]);
   if(a.d.boss===2&&kind==='heavy'&&['rush','upper'].includes(a.st)&&!blocked){gain(a,25);o.en=Math.max(0,o.en-25);cue(a,'HEAT DRAIN')}
   const punch=['jab','heavy'].includes(a.st)&&kind===a.st;
   if(!blocked&&punch){
    a.combo=(a.combo||0)+1;a.chainUntil=a.t+.89;
    if(a.combo>=2)cue(a,a.finisher?'UPPERCUT':a.combo+' HIT COMBO');
 
+   if(kind==='heavy'&&equipped(a,'rivet'))a.loadedRivet=true;
    if(kind==='jab'&&equipped(a,'pull'))kb=-335;
-   if(a.finisher){dmg+=5;kb=440;
-    if(equipped(a,'heal')){a.hp=Math.min(a.limit||a.d.hp,a.hp+12);cue(a,'REPAIR +12','#89ffbd')}
+   if(a.finisher){kb=440;
+    if(equipped(a,'heal')){a.hp=Math.min(a.limit||a.d.hp,a.hp+8);cue(a,'REPAIR +8','#89ffbd')}
    }
   }else if(blocked)a.combo=0;
-  if(blocked){o.guarded=T;dmg*=kind==='slam'?.4:.15;o.kx=dir*kb*.45;snd('block',o.x);sparks(ix+cam,iy,10);shake=Math.max(shake,4);hitstop=.05;gain(o,5*share);gain(a,4*share)}
+  if(kind==='rivet'){
+   // No hitstun, recoil, Heat, charge, extra hitstop or combo extension.
+   o.flashT=.05;snd('pane',o.x,.31)
+  }else if(blocked){o.guarded=T;dmg*=kind==='slam'?.4:.15;o.kx=dir*kb*.45;snd('block',o.x);sparks(ix+cam,iy,10);shake=Math.max(shake,4);hitstop=.05;gain(o,5*share);gain(a,4*share)}
   else{
     // On a clean hook a heavy chassis holds its ground. Preserve pulls and launchers.
     const recoil=punch&&kind==='heavy'&&!a.finisher?1+.05*chassisWeight(a)-.085*chassisWeight(o):1;
@@ -4986,7 +5073,7 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
       impactLeft=.225;impactDrop(.115);quake(21);debris(o.x,iy,economy?3:12,dir,'#af9da2');snd('floor',o.x,.56)
     }
     fracture(o,dir,kind,o.hp<=dmg);quake(kind==='jab'?6:kind==='toss'?8:14);hitstop=kind==='jab'?.042:kind==='toss'?.045:.088;
-    gain(a,signature?20*share:kind==='jab'?11:20,power?75:100);
+    if(kind!=='counter'&&!echo)gain(a,signature?20*share:kind==='jab'?11:20,power?75:100);
     if(brownout)o.en=Math.max(0,o.en-18);else gain(o,8*share);
     if(power&&a.arcRepair){
      a.arcRepair=false;
@@ -4994,7 +5081,7 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
     }
   }
   if(!blocked){
-   if(city&&a.isP&&!(kind==='jab'&&prototypeOn(4)))a.scrapped=(a.scrapped||0)+(kind==='jab'?1:3);
+   if(city&&kind!=='rivet'&&a.isP&&!(kind==='jab'&&prototypeOn(4)))a.scrapped=(a.scrapped||0)+(kind==='jab'?1:3);
    o.pilotHit=T;
    if(punch&&kind==='jab'&&equipped(a,'ice')&&!o.stasis&&o.t>=(o.thawAt||0)){
     a.chill=((a.chill||0)+1)%(activePair(a,4)?2:3);if(!a.chill){freezeFoe(o,o.isP?.6:1);o.thawAt=o.t+.85}
@@ -5020,8 +5107,8 @@ function strike(a,o,dmg,kb,kind,dir=a.face,px,py,vehicle){
   if(!o.isP&&o.core&&!o.core.visible&&o.hp<=(o.limit||o.d.hp)*.5&&o.hp>0){exposeCore(o);return}
   if(o.hp<=0&&o.st!=='ko'){
   o.defeatBy=kind==='vehicle'?a.thrownKind||'car':kind==='heavy'&&a.finisher?'upper':kind==='heavy'&&equipped(a,'breaker')&&o.guarded!==T?'breaker':power?'special':kind;
-  setSt(o,'ko');o.kx=dir*520;phase='ko';koTime=T;pt=0;hitstop=.11;beginCollapse(o,{height:GY-iy,vehicle:kind==='vehicle',distant:Math.abs(o.x-a.x)>500});
-  finishName=a.st==='signature'?a.d.move:closingBeat(a)?closeMove(a)[0]:finishers[a.d.pilot];reward();snd('boom');quake(16);
+  setSt(o,'ko');o.kx=dir*520;phase='ko';koTime=T;pt=0;hitstop=.11;beginCollapse(o,{height:GY-iy,vehicle:kind==='vehicle',distant:kind==='rivet'||Math.abs(o.x-a.x)>500});
+  finishName=kind==='rivet'?'RIVET GUN':a.st==='signature'?a.d.move:closingBeat(a)?closeMove(a)[0]:finishers[a.d.pilot];reward();snd('boom');quake(16);
   }
 }
 function upd(f,o,c,dt){const style=f.core?.visible?{jab:9,hook:17,tempo:1.19}:styleOf(f);
@@ -5090,6 +5177,7 @@ function upd(f,o,c,dt){const style=f.core?.visible?{jab:9,hook:17,tempo:1.19}:st
    case 'block':f.vx=0;tgt=POSE.block;rate=24;if(!c.block&&f.tt>.14)setSt(f,'idle');break;
    case 'jab':f.vx=punchStep(f,false,dt,swingRate);tgt=f.tt<.2?POSE.jab:POSE.idle;rate=34;
      if(!f.didHit&&f.tt>.08&&f.tt<.19&&dx>0&&dx<punchReach(f,o,false)&&og){f.didHit=true;strike(f,o,style.jab*(1+.025*mass),punchSpec(f,false).push,'jab')}
+     if(f.loadedRivet&&!f.rivet&&!f.didHit&&f.tt>=.15&&dx>=punchReach(f,o,false)&&phase==='fight')fireRivet(f,o);
      if(f.tt>.3)setSt(f,'idle');break;
    case 'heavy':
      if(f.isP&&keys.heavy&&!f.finisher&&f.tt>=.214&&f.tt<.30&&f.charge<1&&phase==='fight'){
@@ -5140,7 +5228,7 @@ function upd(f,o,c,dt){const style=f.core?.visible?{jab:9,hook:17,tempo:1.19}:st
      setSt(f,'slamrec');shock(f.x,.88);snd('boom',f.x);quake(15);snowBurst(f.x,GY,44,550);
      const meteor=activePair(f,0);
      if(meteor){rings.push({x:f.x,t:0});flash(f.x,GY-30,132);cue(f,'METEOR SLAM')}
-     if(Math.abs(o.x-f.x)<(meteor?375:228)&&o.y>-55&&phase==='fight')strike(f,o,meteor?29:16,meteor?930:510,'dive',o.x>=f.x?1:-1)
+     if(Math.abs(o.x-f.x)<(meteor?300:228)&&o.y>-55&&phase==='fight')strike(f,o,meteor?21:16,meteor?760:510,'dive',o.x>=f.x?1:-1)
     }else if(f.st==='jump')setSt(f,'idle')}}
   if(f===en&&f.st==='walk'&&f.vx*(o.x-f.x)>0)
    f.vx+=Math.sign(f.vx)*clamp((Math.abs(o.x-f.x)-980)*.75,0,310);
@@ -5254,6 +5342,7 @@ function ai(f,o,dt){const c={mx:0},A=f.d.ai,d=Math.abs(o.x-f.x),dir=Math.sign(o.
   f.aiCd-=dt;
   if(!free)return c;
   if(f.en>=100&&d<(f.d.boss===1&&!f.core.visible||f.d.boss===2&&f.core.visible?250:styleOf(f).range)&&o.y>=0&&R()<dt*2.5){c.special=true;return c}
+  if(f.loadedRivet&&d>punchReach(f,o,false)+50&&d<490&&o.y>=0&&o.st!=='block'&&f.aiCd<=0)return {jab:true,mx:0};
   const jabRange=punchReach(f,o,false)+punchSpec(f,false).step*.65-11;
   const heavyRange=punchReach(f,o,true)+punchSpec(f,true).step*.45-11;
   const id=frameId(f.d),plan=cornerPlans[id]||cornerPlans[0];
@@ -6355,7 +6444,8 @@ function districtPlan(n){
  let selected=pick(ready.length?ready:choices);
  if(!selected){
   // Nearly full loadouts can still earn another stack of the basic gear.
-  selected=daily?.rule===2?{index:1,offer:5}:{index:3,offer:pick([1,2])}
+  const fallback=pick([1,2,5,6,0,3,4,7,8].filter(canUpgrade));
+  return fallback==null?null:{gear:fallback,variant:null}
  }
  return {gear:selected.offer,variant:rare?selected.index:null}
 }
@@ -6363,7 +6453,7 @@ function themedGear(c=city){
  return c?.elite&&Number.isInteger(c.variant)&&districtPairs[c.variant]?districtPairs[c.variant]:null
 }
 function branchRewards(n){
- if(!city?.elite||city.stop!==n||!Number.isInteger(city.routeGear)||!canUpgrade(city.routeGear)||offers.includes(city.routeGear))return;
+ if(!city?.elite||city.stop!==n||!Number.isInteger(city.routeGear)||build[city.routeGear]>=stackLimit(city.routeGear)||offers.includes(city.routeGear))return;
  // Replace a lowest-tier card, preserving the premium roll on late stops.
  const least=offers.reduce((slot,id,i)=>rarity[id]<=rarity[offers[slot]]?i:slot,0);
  offers[least]=city.routeGear
@@ -6434,17 +6524,25 @@ function travel(){
  c.stock=null;c.branch=null;c.elite=false;c.sky=pickOne([0,1,2,3]);c.attempt=0;page="";checkpoint("route");
  if(n%4===2){
   if(!hasStop(8)){
+   const supply=(i,used=-1)=>{
+    const choice=[i,0,1,2,3,4,7,8].find(k=>k!==used&&canUpgrade(k));
+    if(choice===undefined)return option('SCRAP','TAKE 20 SCRAP','FREE',()=>{city.scrap+=20;nextStop()});
+    const [name,effect,value]=perks[choice];
+    return option(name,effect,value,()=>grant(choice),i===0?goldCity:undefined)
+   };
+   const piston=[0,1,2,3,4,7,8].find(canUpgrade);
    station(districts[n-1],'SUPPLY STOP   /   PICK ONE',[
-    city.hp<playerFrame(selected).hp?option('REPAIR','RESTORE FULL HP','FREE',()=>{city.hp=playerFrame(selected).hp;nextStop()}):option('ARMOR','DAMAGE TAKEN','-10%',()=>grant(1)),
-    option('PISTONS','PUNCH DAMAGE','+15%',()=>grant(0),goldCity)
+    city.hp<playerFrame(selected).hp?option('REPAIR','RESTORE FULL HP','FREE',()=>{city.hp=playerFrame(selected).hp;nextStop()}):supply(1,piston),
+    supply(0)
    ]);return
   }
   const pool=perks.map((_,i)=>i).filter(i=>rarity[i]>=1&&canUpgrade(i));
   const matches=pool.filter(i=>districtPairs.some(([a,b])=>pairFits(a,b)&&(a===i&&build[b]||b===i&&build[a])));
-  const lootId=pickOne(matches)??pickOne(pool.filter(i=>rarity[i]>=2))??pickOne(pool)??0;
-  const event=pickOne(hasStop(11)?['MECHANIC','LAB 17','LOST CONVOY']:['MECHANIC','LAB 17']);
+  const lootId=pickOne(matches)??pickOne(pool.filter(i=>rarity[i]===2))??pickOne(pool)??[0,1,2,3,4,7,8].find(canUpgrade);
+  const event=pickOne(tierLimit()===3?['MECHANIC','LAB 17','LOST CONVOY']:['MECHANIC','LAB 17']);
   station(districts[n-1],'SUPPLY STOP   /   CHOOSE A DETOUR',[
    option('GARAGE','REPAIR OR FUSE','SPEND SCRAP',garage),
+   lootId==null?option('SCRAP','TAKE 20 SCRAP','FREE',()=>{c.scrap+=20;nextStop()}):
    option('ARMORY','MILITARY CACHE',perks[lootId][0],()=>grant(lootId),'#ddadff'),
    option('UNKNOWN','RANDOM EVENT','RISK OR REWARD',()=>encounter(event),goldCity),
    option('SCRAP SHOP','PROTOTYPES','20 SCRAP',bazaar,pinkCity)
@@ -6478,12 +6576,12 @@ function travel(){
  ])
 }
 function nextStop(){advanceTour(city.stop);city.stop++;if(city.stop===12)advanceTour(12);travel()}
-function grant(id){build[id]++;nextStop()}
+function grant(id){addLevel(id);nextStop()}
 function garage(){
  const c=city,max=playerFrame(selected).hp,items=[];
  if(c.hp<max&&c.scrap>=15)items.push(option('REPAIR','FULL HP','15 SCRAP',()=>{c.scrap-=15;c.hp=max;garage()}));
- if(c.scrap>=20)items.push(option('TUNE','PISTONS +1','20 SCRAP',()=>{c.scrap-=20;build[0]++;garage()},goldCity));
- if(c.scrap>=35&&pairs.some(availablePair))items.push(option('FUSE','PAIR GEAR','35 SCRAP',fusion,'#ddadff'));
+ if(c.scrap>=20&&canUpgrade(0))items.push(option('TUNE','PISTONS +1','20 SCRAP',()=>{c.scrap-=20;addLevel(0);garage()},goldCity));
+ if(c.scrap>=35&&c.fusedAt!==c.stop&&pairs.some(availablePair))items.push(option('FUSE','1 PAIR PER STOP','35 SCRAP',fusion,'#ddadff'));
  items.push(option('LEAVE','BACK TO MAP','FREE',()=>{nextStop()},creamCity));
  station('GARAGE',items.length===1?'NO AFFORDABLE WORK':'REPAIRS AND UPGRADES',items)
 }
@@ -6491,7 +6589,7 @@ function fusion(){
  const roll=rollFor(461+city.stop),priority=([a,b])=>Number(!!(build[a]||build[b]))+roll();
  const choices=pairs.filter(availablePair).map(p=>[p,priority(p)]).sort((a,b)=>b[1]-a[1]);
  const items=choices.slice(0,3).map(([[a,b,name]])=>option(name,perks[a][0],perks[b][0],()=>{
-  city.scrap-=35;build[a]=Math.max(1,build[a]);build[b]=Math.max(1,build[b]);garage()
+  city.scrap-=35;city.fusedAt=city.stop;build[a]=Math.max(1,build[a]);build[b]=Math.max(1,build[b]);garage()
  },goldCity));
  station('FUSION','INSTALL BOTH PARTS   /   35 SCRAP',[...items,option('BACK','GARAGE','FREE',garage)])
 }
@@ -6499,9 +6597,15 @@ function encounter(event){const R=rollFor(400+city.stop),pickOne=a=>a[Math.floor
  const c=city;
  const cash=()=>{c.scrap+=20;nextStop()};
  const legendaries=perks.map((_,i)=>i).filter(i=>rarity[i]===3&&canUpgrade(i));
- const offer=event==='MECHANIC'?option('TRADE','10 HP FOR ARMOR','ARMOR +2',()=>{c.hp=Math.max(1,c.hp-10);build[1]++;grant(1)}):
- event==='LAB 17'?option('EXPERIMENT','50 START HEAT','LOSE 15 HP',()=>{c.hp=Math.max(1,c.hp-15);c.bonus=50;nextStop()}):
- option('OPEN CRATE',legendaries.length?'50% LEGENDARY':'50% OVERDRIVE','50% EMPTY',()=>{if(R()<.5)grant(legendaries.length?pickOne(legendaries):6);else station('EMPTY CRATE','THE CONVOY WAS LOOTED',[option('MOVE ON','RETURN TO MAP','',()=>{nextStop()})])});
+ const experiment=Math.min(50,Math.max(0,100-25*build[4]-c.bonus));
+ const cost=Math.ceil(experiment*.30);
+ const armor=Math.min(2,stackLimit(1)-build[1]);
+ const crate=legendaries.length?pickOne(legendaries):[6,5,0,2,3].find(canUpgrade);
+ if((event==='MECHANIC'&&(armor<1||c.hp<=5*armor))||(event==='LAB 17'&&(!experiment||c.hp<=cost))||(event==='LOST CONVOY'&&crate===undefined))
+  return station(event,'UNMARKED DISTRICT',[option('SCRAP','TAKE 20 SCRAP','SAFE',cash,goldCity)]);
+ const offer=event==='MECHANIC'?option('TRADE',(armor*5)+' HP FOR ARMOR','ARMOR +'+armor,()=>{c.hp-=5*armor;addLevel(1,armor);nextStop()}):
+ event==='LAB 17'?option('EXPERIMENT','+'+experiment+' START HEAT','LOSE '+cost+' HP',()=>{c.hp-=cost;c.bonus+=experiment;nextStop()}):
+ option('OPEN CRATE',legendaries.length?'50% LEGENDARY':'50% '+perks[crate][0],'50% EMPTY',()=>{if(R()<.5)grant(crate);else station('EMPTY CRATE','THE CONVOY WAS LOOTED',[option('MOVE ON','RETURN TO MAP','',()=>{nextStop()})])});
  station(event,'UNMARKED DISTRICT',[offer,option('SCRAP','TAKE 20 SCRAP','SAFE',cash,goldCity)])
 }
 // Short mixed-case route labels. Preserve fighter callsigns and game units.
@@ -6748,7 +6852,7 @@ function dispatchScreen(){
 function earlyPlan(n){
  if(!hasStop(1)||daily)return null;
  const pool=[0,1,2,3,7].filter(canUpgrade);
- return {gear:pool[Math.floor(rollFor(4300+n)()*pool.length)],variant:null}
+ return pool.length?{gear:pool[Math.floor(rollFor(4300+n)()*pool.length)],variant:null}:null
 }
 function neighbourAid(){
  const empty=playerFrame(selected).hp-city.hp;
@@ -6815,7 +6919,7 @@ function journeyScene(left,right,leg,supply,boss){
   if(on)px(cx-75,221,150,5,color);
   if(supply){
    const tags={GARAGE:'Service',ARMORY:'Gear',UNKNOWN:'Detour','SCRAP SHOP':'Trade',PISTONS:'Attack',ARMOR:'Defense',REPAIR:'Service'};
-   uiText(tags[o.label],cx,246,22,color,'center',w-20)
+   uiText(tags[o.label]||(o.label==='SCRAP'?'Cash':'Gear'),cx,246,22,color,'center',w-20)
   }else{
    uiText(homeLabel(id),cx,246,22,color,'center',w-12,500)
   }
@@ -6846,8 +6950,11 @@ function journeyScreen(left,right){
   const row=(str,y,size,color=fg,wt=600)=>uiText(str,cx,y,size,color,'center',w-23,wt);
   if(supply){
    const name=o.label==='UNKNOWN'?'Mystery':routeCopy(o.label);
-   const desc=o.label==='ARMORY'?routeCopy(o.note):o.label==='GARAGE'?(city.hp<playerFrame(selected).hp?'Repair or tune':'Tune pistons'):routeCopy(o.line);
-   const price=o.label==='ARMORY'?'Free':o.label==='GARAGE'?(city.hp<playerFrame(selected).hp?'From 15 scrap':'From 20 scrap'):routeCopy(o.note);
+   const repairs=city.hp<playerFrame(selected).hp,tune=canUpgrade(0),fuse=pairs.some(availablePair);
+   const job=repairs?(tune?'Repair or tune':fuse?'Repair or fuse':'Repair'):tune?'Tune pistons':fuse?'Fuse gear':'Fully tuned';
+   const rate=repairs?'From 15 scrap':tune?'From 20 scrap':fuse?'35 scrap':'No work needed';
+   const desc=o.label==='ARMORY'?routeCopy(o.note):o.label==='GARAGE'?job:routeCopy(o.line);
+   const price=o.label==='ARMORY'?'Free':o.label==='GARAGE'?rate:routeCopy(o.note);
    row(name,368,27);row(desc,407,23,muted,500);row(price,445,23,hue);
    return
   }
@@ -7610,7 +7717,7 @@ function cardStamp(cx,y,label,color,width){
  uiText(label,cx,y,22,color,'center',w-22)
 }
 function lossCopy(why){
- const moves={heavy:'Hook',jab:'Jab',upper:'Uppercut',vehicle:'Vehicle',prop:'Street throw',toss:'Throw',bus:'Bus',car:'Car',heli:'Helicopter',wave:'Shockwave',counter:'Counter',breaker:'Guard break',slam:'Ground slam',dive:'Dive',special:en.d.move?fightName(en.d.move):'Special'};
+ const moves={rivet:'Rivet gun',heavy:'Hook',jab:'Jab',upper:'Uppercut',vehicle:'Vehicle',prop:'Street throw',toss:'Throw',bus:'Bus',car:'Car',heli:'Helicopter',wave:'Shockwave',counter:'Counter',breaker:'Guard break',slam:'Ground slam',dive:'Dive',special:en.d.move?fightName(en.d.move):'Special'};
  return moves[why]||'Final hit'
 }
 function finalEdition(){
@@ -7675,7 +7782,13 @@ const experiments=[
 const prototypeOn=i=>!!city?.mods?.includes(i);
 function bazaar(){
  const c=city;
- c.stock??=experiments.map((_,i)=>i).filter(i=>!prototypeOn(i));
+ if(!c.stock){
+  const roll=rollFor(2510+c.stop);
+  c.stock=experiments.map((_,i)=>i).filter(i=>!prototypeOn(i));
+  for(let i=c.stock.length-1;i>0;i--){
+   const j=Math.floor(roll()*(i+1));[c.stock[i],c.stock[j]]=[c.stock[j],c.stock[i]]
+  }
+ }
  const ids=c.stock.filter(i=>!prototypeOn(i)).slice(0,3);
  const cards=ids.map(i=>option(...experiments[i],()=>{
   if(c.scrap<20){city.sub='NEED 20 SCRAP';return}
@@ -7974,12 +8087,12 @@ function streetFight(dt){
  for(const f of [pl,en])if(f.thrown)throwDrift(f,dt);
  if(phase!=='fight'||cutin)return;
  extendStreet();
- if(prototypeOn(1)&&en.st!=='caught'&&pl.en>=4&&Math.abs(pl.x-en.x)<268&&Math.abs(pl.y-en.y)<125&&pl.t>(pl.burnAt||0)){
+ if(prototypeOn(1)&&en.hp>1&&en.st!=='caught'&&pl.en<100&&pl.en>=4&&Math.abs(pl.x-en.x)<268&&Math.abs(pl.y-en.y)<125&&pl.t>(pl.burnAt||0)){
   pl.burnAt=pl.t+.7;pl.en-=4;
   en.hp=Math.max(1,en.hp-3);sparks(en.x,GY-82,14);smoke(en.x,GY-100,4,true);
   if(en.core&&!en.core.visible&&en.hp<=(en.limit||en.d.hp)*.5)exposeCore(en)
  }
- if(prototypeOn(3)&&!pot&&pl.t>(pl.potAt??7)&&pl.en>=5){
+ if(prototypeOn(3)&&!pot&&pl.t>(pl.potAt??7)&&pl.en<100&&pl.en>=5){
   pl.en-=5;pl.potAt=pl.t+7;pot={x:en.x,age:0};snd('whoosh')
  }
  if(pot){
@@ -8188,6 +8301,8 @@ function openAux(which){
    pair('Throw an object',touchMode?'Tap Lift near an object, then tap Throw.':padHints()?'Press LB to lift and LB again to throw.':'Press '+keyLabels.grab+' to lift. Press again or click to throw.');
    if(!lesson)pair('Helicopter',touchMode?'Jump under it and tap Grab. Tap Throw to launch it.':padHints()?'Jump under it and press LB. Press LB again to throw.':'Jump under it and press '+keyLabels.grab+'. Press again to throw.')
   }
+  if(hasStop(8)&&[pl,en].some(f=>f&&equipped(f,'rivet')))
+   pair('Rivet Gun','Land a hook to load one rivet. Jab from beyond reach to fire. A block stops it.');
   if(hasStop(4)){
    heading('Gear pairs');
    pair('Brownout','Pistons + Breaker. Hook through a guard to drain 18 enemy Heat.');
@@ -8848,7 +8963,10 @@ try{
  }
 }catch{}
 function hasStop(n){return !lesson&&tour.level>=n}
-function tierLimit(){return hasStop(11)?3:hasStop(8)?2:hasStop(4)?1:0}
+function tierLimit(){
+ const unlocked=hasStop(11)?3:hasStop(8)?2:hasStop(4)?1:0;
+ return !city?unlocked:Math.min(unlocked,city.stop<4?1:city.stop<8?2:3)
+}
 const milestonesText=[
  ['COURTYARD CLEARED','Your first run is ready'],
  ['COMMON UPGRADES','Winch pulls rivals close for a second jab'],
@@ -8896,7 +9014,7 @@ function prizeDraw(){
  }else if(n===6){
   portrait(411,107,138,defaultPilot(selected),false)
  }else if([1,4,8,11].includes(n)){
- const id=[0,5,rarity.indexOf(2),17][[1,4,8,11].indexOf(n)],item=perks[id];
+ const id=[trait.pull,5,rarity.indexOf(2),17][[1,4,8,11].indexOf(n)],item=perks[id];
  px(x-61,119,122,128,item[3]);px(x-56,124,112,118,'#191731');
  item[4].forEach((row,j)=>[...row].forEach((v,k)=>{if(v==='1')px(x-44+11*k,138+11*j,11,11,item[3])}))
  }else{
@@ -8997,6 +9115,10 @@ try{
  const setting=duelShelf().getItem(levelKey);
  if(['0','1','2'].includes(setting)||setting==='3'&&hasStop(13))difficulty=Number(setting);
  const q=JSON.parse(duelShelf().getItem(runKey));
+ // Existing saves contain only the original twenty slots. IDs stay stable.
+ for(const a of [q?.build,q?.enemyRoll?.levels]){
+  if(Array.isArray(a)&&a.length===trait.rivet)a.push(0)
+ }
  if(validCheckpoint(q))savedRun=q;
 }catch{}
 try{
@@ -9011,7 +9133,7 @@ function validCheckpoint(q){
  if(!Array.isArray(c.mods)||!c.mods.every(i=>idx(i,experiments.length))||!Array.isArray(c.history)||!Number.isFinite(c.hp)||c.hp<=0||!validCount(c.scrap)||!validCount(c.attempt))return false;
  if(q.shop==='SCRAP SHOP'&&(!Array.isArray(c.stock)||!c.stock.every(i=>idx(i,experiments.length))))return false;
  if(!q.stats||!Object.keys(blankStats()).every(k=>validCount(q.stats[k])))return false;
- if(q.mode==='draft')return Array.isArray(q.offers)&&q.offers.length===3&&q.offers.every(i=>idx(i,perks.length))&&idx(q.stage-1,11);
+ if(q.mode==='draft')return Array.isArray(q.offers)&&q.offers.length<=3&&q.offers.every(i=>idx(i,perks.length))&&idx(q.stage-1,11);
  if(q.mode==='route')return true;
  const roll=q.enemyRoll;
  return idx(c.foe,DEFS.length)&&Array.isArray(roll?.levels)&&roll.levels.length===perks.length&&roll.levels.every(validCount)&&Array.isArray(roll.ids)&&roll.ids.every(i=>idx(i,perks.length))
@@ -9077,7 +9199,7 @@ function noteHit(a,o,kind,blocked,dmg,power){
  if(o.isP){fightNotes(o).damage+=dmg;return}
  if(!a.isP)return;
  const m=fightNotes(a);
- m.last=power?'special':a.finisher?'upper':kind;
+ m.last=power?'special':kind==='heavy'&&a.finisher?'upper':kind;
  m.finishCharge=kind==='heavy'&&a.charge>=.8&&a.st==='heavy';
  if(blocked)return;
  if(kind==='jab'&&a.st==='jab')m.jab++;
@@ -9185,7 +9307,18 @@ function continueRun(){
  pt=0;cutin=null;hitstop=shake=0;
  // Rebuild the unlock notice before travel or startFight writes a fresh checkpoint.
  prize=r.award&&milestonesText[r.award]?{n:r.award,t:0}:null;
- if(r.mode==='draft'){phase='between';offers=r.offers;focusCard=0;paintDistrict()}
+ if(r.mode==='draft'){
+  phase='between';offers=r.offers.slice();focusCard=0;
+  const pool=perks.map((v,id)=>id).filter(i=>canUpgrade(i)&&!offers.includes(i));
+  for(let j=0;j<offers.length;j++){
+   const old=offers[j];
+   if(build[old]<stackLimit(old)&&offers.indexOf(old)===j)continue;
+   const k=pool.findIndex(i=>rarity[i]===rarity[old]);
+   if(pool.length)offers[j]=pool.splice(k<0?0:k,1)[0];else offers[j]=null
+  }
+  offers=offers.filter(i=>i!=null);
+  if(!offers.length)deal();else paintDistrict()
+ }
  else if(r.shop==='GARAGE')garage();else if(r.shop==='SCRAP SHOP')bazaar();else if(r.mode==='route')travel();
  else{enemyRoll=r.enemyRoll;if(r.mode==='fight')city.attempt=Math.max(0,city.attempt-1);startFight(city.stop)}
  fit();snd('latch')
@@ -11376,6 +11509,8 @@ function step(dt){if(paused||hub)return;
      if(en.stasis>0&&phase==='fight')en.stasis=Math.max(0,en.stasis-dt);
      else upd(en,pl,phase==='fight'?(lesson?practiceBot():ai(en,pl,dt)):{mx:0},dt)
     }
+    if(!cutin)moveRivet(pl,en,dt);
+    if(!cutin)moveRivet(en,pl,dt);
     if(!cutin)moveWave(dt,pl,en);
     if(!cutin)moveWave(dt,en,pl);
     // push apart
